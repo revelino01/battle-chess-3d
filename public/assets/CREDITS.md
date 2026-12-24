@@ -4,6 +4,7 @@
 |---|---|---|---|
 | `army.glb` | [KayKit: Adventurers Character Pack 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) | Kay Lousberg, [kaylousberg.com](https://www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `duel/ice.glb`, `duel/volcano.glb` | Body, skeleton and skin weights: [MakeHuman / MPFB 2](https://github.com/makehumancommunity/mpfb2) base mesh, body targets and game engine rig. Everything else: made for this project | MakeHuman community; this project | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) for the MakeHuman data |
+| `pieces/*.glb` | The same MakeHuman / MPFB 2 data with other body targets. Everything else: made for this project | MakeHuman community; this project | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) for the MakeHuman data |
 
 ## The chess pieces (`army.glb`)
 
@@ -29,3 +30,18 @@ To rebuild (Python with `bpy`, `numpy`, `scipy` and `pillow`, and a copy of MPFB
 
     python tools/duel/build.py <mpfb2>/src/mpfb/data ice
     python tools/duel/build.py <mpfb2>/src/mpfb/data volcano
+
+## The higher ranks (`pieces/`)
+
+King, queen and bishop of both armies, and light versions of all pieces for the board. The only
+outside source is the CC0 MakeHuman data named above: base mesh, body and face targets, rig and
+weights. Costumes, crowns, weapons, emblems, signs, textures, spells and all movement (idle, walk,
+attack and death in `src/pieces/motions/`) are original work for this project. They come from the
+themes of ice and volcano and from general historical armour and dress, not from any other work.
+No animation clips are used.
+
+To rebuild, with the same tools (`ice` or `volcano`; `king`, `queen` or `bishop`):
+
+    python tools/duel/build.py <mpfb2>/src/mpfb/data ice-king
+    python tools/duel/build.py <mpfb2>/src/mpfb/data ice-king-light
+    python tools/duel/build.py <mpfb2>/src/mpfb/data ice-pawn-light

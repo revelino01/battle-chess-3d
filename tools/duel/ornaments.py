@@ -164,7 +164,7 @@ EYE, MOUTH = (0.0305, 1.7475), 1.6745
 
 def draw(name, folder):
     path = f'{folder}/{name}.png'
-    make = {**ICE, **VOLCANO}[name]
+    make = {**ICE, **VOLCANO, **RANKS}[name]
     make().save(path)
     return path
 
@@ -333,3 +333,144 @@ def _tabard():
     for x in (0.07, 0.93):
         s.line([(x, 0), (x, 1)], 0.0035, height=0.6, inlay=0.9)
     return s
+
+
+# ---------- The higher ranks ----------
+
+def _ledge():
+    """Rain that froze as it ran down: fine grooves over each icicle."""
+    s = Sheet(50, 0.62, 0.14)
+    for k in range(120):
+        x = s.rng.uniform(0, 1)
+        y = s.rng.uniform(0.15, 0.75)
+        s.line([(x, y), (x + s.rng.normal(0, 0.003), y - s.rng.uniform(0.1, 0.5))], s.rng.uniform(0.0006, 0.0014), height=0.32, inlay=0.45)
+    s.line([(0, 0.93), (1, 0.93)], 0.004, height=0.30, inlay=0.9)
+    return s
+
+
+def _mask(slots):
+    s = Sheet(51, 0.24, 0.15)
+    for side in (-1, 1):
+        for k in range(slots):
+            x = 0.5 + side * (0.075 + 0.060 * k)
+            s.line([(x, 0.20 + 0.03 * k), (x + side * 0.014, 0.46 - 0.02 * k)], 0.0042, height=0.05, inlay=1)
+    return s
+
+
+def _gallery():
+    s = Sheet(52, 0.9, 0.12)
+    for k in range(22):
+        x = (k + 0.5) / 22
+        s.line([(x, 0.12), (x, 0.80)], 0.0045, height=0.24, inlay=0.85)
+        s.dot((x, 0.86), 0.0045, height=0.24, inlay=0.85)
+    s.line([(0, 0.05), (1, 0.05)], 0.003, height=0.75)
+    return s
+
+
+def _coat():
+    """A border of falling points along the hem, dyed in pale silver."""
+    s = Sheet(53, 1.6, 0.75)
+    for y, w in ((0.03, 0.010), (0.21, 0.005)):
+        s.line([(0, y), (1, y)], w, height=0.62, inlay=1)
+    for k in range(36):
+        x = (k + 0.5) / 36
+        long = 0.13 if k % 2 else 0.085
+        s.shape([(x - 0.010, 0.195), (x + 0.010, 0.195), (x, 0.195 - long)], height=0.64, inlay=1)
+    return s
+
+
+def _helm():
+    s = Sheet(54, 0.95, 0.40)
+    gouges(s, 200, 0.014)
+    for k in range(28):
+        s.rivet(((k + 0.5) / 28, 0.505), 0.0042)
+    for x, a in ((0.30, 1.2), (0.74, 1.8), (0.93, 1.4)):
+        crack(s, (x, 0.30), a, 0.10, 0.0024, 1)
+    return s
+
+
+def _pleats():
+    """A deep border of pale lines like the rings in lake ice, and a sign above it."""
+    s = Sheet(62, 1.7, 1.0)
+    for y, w in ((0.055, 0.012), (0.085, 0.004), (0.185, 0.005), (0.200, 0.003)):
+        s.line([(0, y), (1, y)], w, height=0.62, inlay=1)
+    for k in range(18):
+        x = (k + 0.5) / 18
+        for r in (0.036, 0.022):
+            a = np.linspace(0, 2 * np.pi, 7)
+            s.line(np.stack([x + r * np.cos(a) / 1.7, 0.135 + r * np.sin(a)], -1), 0.0045, height=0.62, inlay=1)
+        s.line([(x, 0.21), (x, 0.21 + (0.16 if k % 2 else 0.09))], 0.0035, height=0.60, inlay=0.9)
+    return s
+
+
+def _scales():
+    s = Sheet(63, 0.14, 0.9)
+    for row in range(34):
+        y = 1 - (row + 1) / 34
+        for k in range(5):
+            x = (k + 0.5 * (row % 2)) / 4
+            a = np.linspace(np.pi, 2 * np.pi, 9)
+            s.line(np.stack([x + 0.125 * np.cos(a), y + 0.030 + 0.026 * np.sin(a)], -1), 0.0042, height=0.18, inlay=0.55)
+    return s
+
+
+def _bud():
+    """Veins that run up a leaf and meet at its tip."""
+    s = Sheet(64, 0.36, 0.46)
+    for k in range(-5, 6):
+        x = 0.5 + k * 0.085
+        s.line([(x, 0.02), (x + (0.5 - x) * 0.10, 0.45), (x + (0.5 - x) * 0.45, 0.85)], 0.0035, height=0.26, inlay=0.8)
+    s.line([(0, 0.05), (1, 0.05)], 0.004, height=0.7, inlay=0.6)
+    return s
+
+
+def _veins():
+    s = Sheet(59, 1.05, 0.43)
+    gouges(s, 260, 0.016)
+    for x, y, a in ((0.56, 0.62, -1.0), (0.62, 0.50, -1.4), (0.68, 0.40, -0.9), (0.44, 0.75, -1.9), (0.80, 0.30, -1.2)):
+        crack(s, (x, y), a, 0.16, 0.0026, 2)
+    return s
+
+
+def _ribbons():
+    """Rows of small sparks that thin out as they rise from the hem."""
+    s = Sheet(60, 1.7, 0.75)
+    for row in range(9):
+        y = 0.05 + 0.055 * row
+        for k in range(64):
+            if s.rng.uniform() < 0.10 * row:
+                continue
+            x = (k + 0.5 * (row % 2)) / 64
+            size = 0.0042 * (1 - 0.07 * row)
+            s.shape([(x - size, y), (x, y + size * 4.4), (x + size, y), (x, y - size * 2)], height=0.60, inlay=0.95)
+    return s
+
+
+def _grille():
+    s = Sheet(55, 0.26, 0.15)
+    gouges(s, 60, 0.012)
+    for row, y in enumerate((0.24, 0.36, 0.48)):
+        for k in range(3 - row % 2):
+            for side in (-1, 1):
+                x = 0.5 + side * (0.050 + 0.062 * k + 0.031 * (row % 2))
+                s.shape([(x - 0.020, y - 0.034), (x + 0.020, y - 0.034), (x + 0.020, y + 0.034), (x - 0.020, y + 0.034)], height=0.10, glow=0.50)
+    return s
+
+
+RANKS = {
+    'ice-king-chest': lambda: _plates(56, 1.05, 0.40, [(x, 0.2, 90) for x in (0.05, 0.12, 0.88, 0.95)], 0.16),
+    'ice-ledge': _ledge,
+    'ice-mask': lambda: _mask(3),
+    'ice-crown': _gallery,
+    'ice-coat': _coat,
+    'ice-tine': lambda: _plates(57, 0.05, 1.0, [], 0.1, [[(0.62, 0.03), (0.62, 0.86)]]),
+    'ice-queen-chest': lambda: _plates(58, 1.05, 0.43, [(x, 0.12, 90) for x in (0.10, 0.22, 0.42, 0.58, 0.78, 0.90)], 0.20, [[(0.5, 0.06), (0.5, 0.90)]]),
+    'ice-bishop-robe': _pleats,
+    'ice-stole': _scales,
+    'ice-bud': _bud,
+    'volcano-bishop-robe': lambda: _hem(61, 1.7, 0.95),
+    'volcano-queen-chest': _veins,
+    'volcano-queen-skirt': _ribbons,
+    'volcano-helm': _helm,
+    'volcano-grille': _grille,
+}

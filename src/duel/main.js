@@ -1,10 +1,6 @@
-import { ACESFilmicToneMapping, Color, HalfFloatType, PCFShadowMap, PerspectiveCamera, SRGBColorSpace, Scene, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { createSound } from '../core/sound.js';
 import { Arena, surroundings } from './arena.js';
 import { CONTACTS, END, FINAL, FOOTFALLS, KNEES, LANDS, SLOW, SWINGS } from './choreography.js';
@@ -12,7 +8,7 @@ import { Duel } from './duel.js';
 import { Effects } from './effects.js';
 import { dress } from './look.js';
 import { Pawn } from './pawn.js';
-import { Governor, LEVELS, guessLevel } from './quality.js';
+import { Picture } from './picture.js';
 import { Clock, smooth } from './tracks.js';
 import { View } from './view.js';
 
@@ -23,18 +19,10 @@ const REST = 3.2; // seconds of calm before a replay, when replay is on
 
 class Page {
   constructor() {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.outputColorSpace = SRGBColorSpace;
-    this.renderer.toneMapping = ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = PCFShadowMap;
-    this.governor = new Governor(guessLevel({
-      cores: navigator.hardwareConcurrency, memory: navigator.deviceMemory, touch: matchMedia('(pointer: coarse)').matches, wanted: query.get('quality'),
-    }));
-    this.scene = new Scene();
-    this.scene.background = new Color(0x05060a);
     this.camera = new PerspectiveCamera(34, 1, 0.05, 140);
+    this.picture = new Picture(canvas, this.camera, query.get('quality'));
+    this.renderer = this.picture.renderer;
+    this.scene = this.picture.scene;
     this.view = new View(this.camera);
     this.controls = new OrbitControls(this.camera, canvas);
     Object.assign(this.controls, { enableDamping: true, minDistance: 0.7, maxDistance: 9, maxPolarAngle: 1.62, enabled: false });
@@ -49,7 +37,7 @@ class Page {
   }
 
   get level() {
-    return LEVELS[this.governor.level];
+    return this.picture.level;
   }
 
   async load() {
@@ -69,17 +57,8 @@ class Page {
   // ---------- Picture ----------
 
   setQuality() {
-    const { level, renderer } = this;
-    this.composer?.dispose();
-    this.composer = null;
-    if (level.bloom) {
-      const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: level.samples });
-      this.composer = new EffectComposer(renderer, target);
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloom = new UnrealBloomPass(new Vector2(1, 1), 0.24, 0.45, 1.0);
-      this.composer.addPass(this.bloom);
-      this.composer.addPass(new OutputPass());
-    }
+    const { level } = this;
+    this.picture.setQuality();
     this.arena.setShadow(level.shadow);
     this.effects.setLevel(level);
     this.resize();
@@ -87,13 +66,7 @@ class Page {
 
   resize() {
     const { innerWidth: w, innerHeight: h } = window;
-    const ratio = Math.min(window.devicePixelRatio || 1, this.level.pixels);
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(w, h, false);
-    if (this.composer) {
-      this.composer.setPixelRatio(ratio);
-      this.composer.setSize(w, h);
-    }
+    const ratio = this.picture.resize(w, h);
     this.view.frame(w / h);
     this.effects.resize(h * ratio);
   }
@@ -226,15 +199,14 @@ class Page {
   }
 
   draw() {
-    if (this.composer) this.composer.render();
-    else this.renderer.render(this.scene, this.camera);
+    this.picture.draw();
   }
 
   run() {
     this.renderer.setAnimationLoop((now) => {
       const delta = this.last === null ? 0 : (now - this.last) / 1000;
       this.last = now;
-      if (!query.has('quality') && this.governor.frame(delta)) this.setQuality();
+      if (this.picture.tooSlow(delta)) this.setQuality();
       this.step(Math.min(delta, 0.1));
       this.draw();
     });

@@ -71,4 +71,5 @@ export function dress(pawn, anisotropy, environment) {
     uniforms.uSpread.value = spread;
   };
   pawn.glow = (time) => { uniforms.uTime.value = time; };
+  material.userData.glow = pawn.glow;
 }

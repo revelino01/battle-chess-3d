@@ -188,7 +188,12 @@ class Outfit:
         head.weights[:] = self.near(head.verts)
         head = thin(head, 0.44)
         head.ornament = 'face'
-        head.param = np.stack([head.verts[:, 0] / 0.2 + 0.5, (head.verts[:, 1] - 1.62) / 0.2], -1)
+        x, y = head.verts[:, 0], head.verts[:, 1]
+        if self.body.piece != 'pawn':
+            # Brows and lips are drawn for the face of the pawn.
+            x = x * 0.0302 / self.body.group_verts_middle('helper-l-eye')[0]
+            y = y + (1.7484 + 1.7141 - self.body.group_verts_middle('helper-l-eye')[1] - self.body.joint('joint-mouth')[1]) / 2
+        head.param = np.stack([x / 0.2 + 0.5, (y - 1.62) / 0.2], -1)
         self.add(head)
         b = self.body
         eyes = []

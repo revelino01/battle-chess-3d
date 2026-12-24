@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>The pieces: Ice and Volcano</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: #05060a; color: #e9ecf4; font: 14px/1.3 system-ui, sans-serif; overflow: hidden; }
+      #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+      #status { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); margin: 0; padding: 10px 18px; text-align: center; font-size: 16px; background: rgb(5 6 10 / 72%); border-radius: 6px; }
+      [hidden] { display: none !important; }
+      .panel { position: fixed; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: max-content; max-width: calc(100vw - 16px); }
+      #top { top: max(10px, env(safe-area-inset-top)); }
+      #bottom { bottom: max(12px, env(safe-area-inset-bottom)); max-width: min(720px, calc(100vw - 16px)); }
+      #reading { position: fixed; left: max(8px, env(safe-area-inset-left)); top: calc(max(10px, env(safe-area-inset-top)) + 54px); margin: 0; padding: 6px 10px; background: rgb(5 6 10 / 66%); border-radius: 6px; font: 13px/1.45 ui-monospace, monospace; white-space: pre; pointer-events: none; }
+      fieldset { display: flex; margin: 0; padding: 0; border: 0; min-width: 0; }
+      legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      button, .choice span {
+        display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px;
+        font: inherit; color: inherit; background: rgb(18 21 30 / 82%); border: 1px solid #3b4254; border-radius: 6px; cursor: pointer; white-space: nowrap;
+      }
+      fieldset > :not(legend):not(:last-child) span, fieldset > button:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-width: 0; }
+      fieldset > :not(legend) + * span, fieldset > button + button { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+      button:hover, .choice:hover span { background: #262c3b; }
+      .choice input { position: absolute; opacity: 0; pointer-events: none; }
+      .choice input:checked + span, button[aria-pressed='true'] { background: #e9ecf4; color: #10131b; border-color: #e9ecf4; }
+      .choice input:focus-visible + span, button:focus-visible { outline: 2px solid #ffd27a; outline-offset: 2px; }
+      @media (max-width: 560px) {
+        .panel { gap: 6px; }
+        button, .choice span { padding: 0 10px; font-size: 13px; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view" aria-label="A chess piece as an armoured fighter in an arena between ice and fire"></canvas>
+    <p id="status" role="status">Loading</p>
+    <p id="reading" hidden></p>
+    <form id="top" class="panel" onsubmit="return false">
+      <fieldset>
+        <legend>What to look at</legend>
+        <label class="choice"><input type="radio" name="scene" value="piece" checked /><span>One piece</span></label>
+        <label class="choice"><input type="radio" name="scene" value="lineup" /><span>Line-up</span></label>
+        <label class="choice"><input type="radio" name="scene" value="board" /><span>Board</span></label>
+      </fieldset>
+    </form>
+    <form id="bottom" class="panel" onsubmit="return false">
+      <fieldset data-for="piece">
+        <legend>Army</legend>
+        <label class="choice"><input type="radio" name="army" value="ice" checked /><span>Ice</span></label>
+        <label class="choice"><input type="radio" name="army" value="volcano" /><span>Volcano</span></label>
+      </fieldset>
+      <fieldset data-for="piece" id="ranks"><legend>Piece</legend></fieldset>
+      <fieldset data-for="piece">
+        <legend>Movement</legend>
+        <button type="button" data-action="idle" aria-pressed="true">Idle</button>
+        <button type="button" data-action="walk" aria-pressed="false">Walk</button>
+        <button type="button" data-action="attack" aria-pressed="false">Attack</button>
+        <button type="button" data-action="death" aria-pressed="false">Death</button>
+      </fieldset>
+      <fieldset data-for="piece lineup">
+        <legend>Model</legend>
+        <label class="choice"><input type="radio" name="model" value="detailed" checked /><span>Detailed</span></label>
+        <label class="choice"><input type="radio" name="model" value="light" /><span>Light</span></label>
+      </fieldset>
+      <button type="button" id="near" data-for="piece" aria-pressed="false">Close-up</button>
+      <button type="button" id="above" data-for="board" aria-pressed="false">From above</button>
+      <button type="button" id="sound" data-for="piece" aria-pressed="false">Sound</button>
+    </form>
+    <script type="module" src="/src/pieces/main.js"></script>
+  </body>
+</html>

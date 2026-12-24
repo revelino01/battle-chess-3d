@@ -50,18 +50,47 @@ export class Track {
   }
 }
 
+const HEEL = 0.17; // from the ball of the foot back to the heel
+const HEEL_OFF = 0.55;
+const HEEL_ON = 0.28;
+const LANDED = 0.84; // the heel is down; the rest of the step lowers the toes
+
+function walking(from, { at, lift = 0.07, walk }, k) {
+  const s = clamp01(k / LANDED);
+  const go = 0.75 * smooth(s) + 0.25 * s;
+  const pitch = walk * (s < 1 ? mix(HEEL_OFF, -HEEL_ON, smooth(s * 1.15)) : -HEEL_ON * (1 - smooth((k - LANDED) / (1 - LANDED))));
+  return {
+    x: mix(from[0], at[0], go),
+    z: mix(from[1], at[1], go),
+    yaw: mix(from[2], at[2], go),
+    // With the toes up, the ball rides above the heel.
+    lift: lift * Math.max(0, Math.sin(Math.PI * s)) ** 1.1 + HEEL * Math.sin(Math.max(0, -pitch)),
+    pitch,
+    moving: true,
+  };
+}
+
 /**
  * Where a foot is. It stands perfectly still between steps.
- * start: [x, z, yaw]; steps: [{ from, to, at: [x, z, yaw], lift? }]
+ * start: [x, z, yaw]; steps: [{ from, to, at: [x, z, yaw], lift?, roll?, walk? }]
+ * `walk` (0..1) makes it a walking step: the heel rises before the foot leaves, and lands first.
  */
 export function footAt(start, steps, t) {
   let place = start;
+  let free = -Infinity; // since when the foot has been down
   for (const step of steps) {
-    if (t < step.from) break;
+    if (t < step.from) {
+      const since = Math.max(free, step.from - 0.2);
+      if (!step.walk || t <= since) break;
+      const pitch = HEEL_OFF * step.walk * smooth((t - since) / (step.from - since)) ** 1.4;
+      return { x: place[0], z: place[1], yaw: place[2], lift: 0, pitch, moving: false };
+    }
     if (t >= step.to) {
       place = step.at;
+      free = step.to;
       continue;
     }
+    if (step.walk) return walking(place, step, (t - step.from) / (step.to - step.from));
     const k = (t - step.from) / (step.to - step.from);
     const go = smooth(clamp01(k * 1.12 - 0.06));
     const lift = (step.lift ?? 0.09) * Math.sin(Math.PI * k) ** 1.2;

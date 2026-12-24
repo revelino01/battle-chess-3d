@@ -1,9 +1,11 @@
-"""Builds public/assets/duel/<army>.glb.
+"""Builds the fighters: public/assets/duel/<army>.glb and public/assets/pieces/*.glb.
 
     pip install bpy numpy scipy pillow            (Blender as a Python module)
     git clone --depth 1 https://github.com/makehumancommunity/mpfb2 <dir>
     python tools/duel/build.py <dir>/src/mpfb/data ice [size]
     python tools/duel/build.py <dir>/src/mpfb/data volcano [size]
+    python tools/duel/build.py <dir>/src/mpfb/data ice-king [size]       (or -queen, -bishop)
+    python tools/duel/build.py <dir>/src/mpfb/data ice-king-light [size] (or -pawn-light)
 
 Geometry, skin weights and textures all come from this folder and the CC0 body.
 """
@@ -25,12 +27,13 @@ from PIL import Image, ImageFilter  # noqa: E402
 
 import ornaments  # noqa: E402
 from body import Body  # noqa: E402
+from light import simplify  # noqa: E402
 from mesh import corner_normals  # noqa: E402
 from preview import reset, to_blender  # noqa: E402
 from rig import helper_bones  # noqa: E402
 from shade import MATERIALS, Shader  # noqa: E402
 
-OUT = HERE.parent.parent / 'public/assets/duel'
+OUT = HERE.parent.parent / 'public/assets'
 
 
 def flatten(parts):
@@ -112,8 +115,13 @@ def lay_out(obj, parts, owner, margin):
     return out.reshape(-1, 2)
 
 
-def bake(obj, shaders, size, samples):
+def bake(obj, shaders, size, samples, sources=()):
+    """Bake the materials of obj, or those of the detailed `sources` onto a simple obj."""
     scene = bpy.context.scene
+    if sources:
+        scene.render.bake.use_selected_to_active = True
+        scene.render.bake.cage_extrusion = 0.030
+        scene.render.bake.max_ray_distance = 0.075
     scene.cycles.samples = samples
     scene.render.bake.margin = max(3, size // 256)
     scene.render.bake.use_clear = True
@@ -133,6 +141,8 @@ def bake(obj, shaders, size, samples):
         for o in bpy.context.selected_objects:
             o.select_set(False)
         obj.select_set(True)
+        for source in sources:
+            source.select_set(True)
         if name == 'normal':
             bpy.ops.object.bake(type='NORMAL', normal_space='TANGENT', uv_layer='atlas')
         else:
@@ -197,7 +207,7 @@ class Glb:
                          + struct.pack('<I4s', len(self.blob), b'BIN\0') + self.blob)
 
 
-def export(path, body, data, pictures, name):
+def export(path, body, data, pictures, name, quality=(82, 86, 88, 84)):
     glb = Glb()
     out = glb.json
     index = {b: i + 1 for i, b in enumerate(body.bones)}
@@ -256,13 +266,12 @@ def export(path, body, data, pictures, name):
     if 'KHR_mesh_quantization' not in out['extensionsUsed']:
         out['extensionsUsed'].append('KHR_mesh_quantization')
         out['extensionsRequired'].append('KHR_mesh_quantization')
-    thrift = getattr(body, 'thrift', 0)  # small versions may lose a little more
-    orm = glb.texture(pictures['orm'], 82 - thrift)
+    orm = glb.texture(pictures['orm'], quality[0])
     out['materials'].append({
         'name': name, 'doubleSided': True,
-        'pbrMetallicRoughness': {'baseColorTexture': glb.texture(pictures['color'], 86 - thrift), 'metallicRoughnessTexture': orm},
-        'occlusionTexture': orm, 'normalTexture': glb.texture(pictures['normal'], 88 - thrift),
-        'emissiveTexture': glb.texture(pictures['glow'], 84 - thrift), 'emissiveFactor': [1, 1, 1],
+        'pbrMetallicRoughness': {'baseColorTexture': glb.texture(pictures['color'], quality[1]), 'metallicRoughnessTexture': orm},
+        'occlusionTexture': orm, 'normalTexture': glb.texture(pictures['normal'], quality[2]),
+        'emissiveTexture': glb.texture(pictures['glow'], quality[3]), 'emissiveFactor': [1, 1, 1],
     })
     glb.save(path)
     print(f'{path.name}: {len(triangles) // 3} triangles, {len(pick)} vertices, {path.stat().st_size / 1024:.0f} KiB')
@@ -283,40 +292,71 @@ def mirrored(data, owner, parts, bones):
     return other
 
 
+def dress(army, piece, body):
+    if piece == 'pawn':
+        return importlib.import_module(army).build(body)
+    return getattr(importlib.import_module(piece), f'build_{army}')(body)
+
+
+def paint(parts, army, folder):
+    """One shader for each material and ornament, and which part uses which."""
+    looks = sorted({(p.material, p.ornament) for p in parts}, key=str)
+    shaders = []
+    for material, ornament in looks:
+        picture = ornaments.draw(ornament, folder) if ornament else None
+        shaders.append(MATERIALS[army][material](Shader(f'{material}-{ornament}', picture)))
+    return shaders, np.array([looks.index((p.material, p.ornament)) for p in parts])
+
+
+def both_halves(name, parts, shaders, slots, data, owner):
+    """The modelled half, which gets the texture, and its mirror image."""
+    obj = to_mesh(name, data, slots, owner)
+    half = np.array([p.mirror for p in parts])[owner]
+    keep = np.repeat(half, 3)
+    shade = to_mesh('other-half', {k: v[keep] for k, v in data.items()}, slots, owner[half], flip=True)
+    for o in (obj, shade):
+        for shader in shaders:
+            o.data.materials.append(shader.material)
+    return obj, shade
+
+
 def main():
-    data_dir, army = sys.argv[1], sys.argv[2]
-    size = int(sys.argv[3]) if len(sys.argv) > 3 else 2048
+    data_dir, name = sys.argv[1], sys.argv[2]
+    army, *rest = name.split('-')
+    light = 'light' in rest
+    piece = next((r for r in rest if r != 'light'), 'pawn')
+    size = int(sys.argv[3]) if len(sys.argv) > 3 else (512 if light else 2048)
+    samples = 16 if size >= 2048 or light else 6
     reset()
-    body = Body(data_dir)
+    body = Body(data_dir, piece)
     helper_bones(body)
-    outfit = importlib.import_module(army).build(body)
+    outfit = dress(army, piece, body)
     outfit.fill_weights()
     parts = outfit.parts
     data, owner = flatten(parts)
 
     with tempfile.TemporaryDirectory() as folder:
-        looks = sorted({(p.material, p.ornament) for p in parts}, key=str)
-        shaders = []
-        for material, ornament in looks:
-            picture = ornaments.draw(ornament, folder) if ornament else None
-            shaders.append(MATERIALS[army][material](Shader(f'{material}-{ornament}', picture)))
-        slots = np.array([looks.index((p.material, p.ornament)) for p in parts])
-        obj = to_mesh('pawn', data, slots, owner)
-        for shader in shaders:
-            obj.data.materials.append(shader.material)
-        atlas = lay_out(obj, parts, owner, 3 / size)
-        twin = {k: v for k, v in data.items()}
-        half = np.array([p.mirror for p in parts])[owner]
-        keep = np.repeat(half, 3)
-        shade = to_mesh('other-half', {k: v[keep] for k, v in twin.items()}, slots, owner[half], flip=True)
-        for shader in shaders:
-            shade.data.materials.append(shader.material)
-        pictures = bake(obj, shaders, size, 16)
+        shaders, slots = paint(parts, army, folder)
+        obj, shade = both_halves('pawn', parts, shaders, slots, data, owner)
+        if light:
+            detailed = (obj, shade)
+            parts = simplify(parts)
+            data, owner = flatten(parts)
+            plain = Shader('plain')
+            plain.finish((0, 0, 0), 0.0, 1.0)
+            obj = to_mesh('light', data, np.zeros(len(parts), int), owner)
+            obj.data.materials.append(plain.material)
+            atlas = lay_out(obj, parts, owner, 2.5 / size)
+            pictures = bake(obj, [plain, *shaders], size, samples, detailed)
+        else:
+            atlas = lay_out(obj, parts, owner, 3 / size)
+            pictures = bake(obj, shaders, size, samples)
 
     data['uv'] = atlas
     other = mirrored(data, owner, parts, body.bones)
     data = {k: np.concatenate([v, other[k]]) for k, v in data.items()}
-    export(OUT / f'{army}.glb', body, data, pictures, army)
+    path = OUT / (f'duel/{name}.glb' if name == army else f'pieces/{name}.glb')
+    export(path, body, data, pictures, name, (44, 56, 54, 56) if light else (82, 86, 88, 84))
 
 
 if __name__ == '__main__':

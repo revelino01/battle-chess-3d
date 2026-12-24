@@ -6,6 +6,7 @@
 | `duel/ice.glb`, `duel/volcano.glb` | Body, skeleton and skin weights: [MakeHuman / MPFB 2](https://github.com/makehumancommunity/mpfb2) base mesh, body targets and game engine rig. Everything else: made for this project | MakeHuman community; this project | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) for the MakeHuman data |
 | `beasts/rook-*.glb` | Nothing from outside: towers, dragons, skeletons, textures and movement were made for this project | This project | |
 | `beasts/knight-*.glb` | The body under the rider's armour comes from MakeHuman (MPFB 2 base mesh, targets, rig, weights); horse, armour, cloth, weapons, textures and movement were made for this project | [MPFB 2](https://github.com/makehumancommunity/mpfb2) assets; the rest: this project | CC0 1.0 |
+| `pieces/*.glb` | The same MakeHuman / MPFB 2 data with other body targets. Everything else: made for this project | MakeHuman community; this project | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) for the MakeHuman data |
 
 ## The chess pieces (`army.glb`)
 
@@ -49,3 +50,18 @@ To rebuild (Python with `bpy`, `numpy`, `scipy` and `pillow`); add `light` for t
     python tools/duel/beast.py rook volcano light
     python tools/duel/beast.py knight ice <mpfb2>/src/mpfb/data
     python tools/duel/beast.py knight volcano <mpfb2>/src/mpfb/data light
+
+## The higher ranks (`pieces/`)
+
+King, queen and bishop of both armies, and light versions of all pieces for the board. The only
+outside source is the CC0 MakeHuman data named above: base mesh, body and face targets, rig and
+weights. Costumes, crowns, weapons, emblems, signs, textures, spells and all movement (idle, walk,
+attack and death in `src/pieces/motions/`) are original work for this project. They come from the
+themes of ice and volcano and from general historical armour and dress, not from any other work.
+No animation clips are used.
+
+To rebuild, with the same tools (`ice` or `volcano`; `king`, `queen` or `bishop`):
+
+    python tools/duel/build.py <mpfb2>/src/mpfb/data ice-king
+    python tools/duel/build.py <mpfb2>/src/mpfb/data ice-king-light
+    python tools/duel/build.py <mpfb2>/src/mpfb/data ice-pawn-light

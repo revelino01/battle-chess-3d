@@ -360,7 +360,7 @@ def iron(s, base=(0.115, 0.108, 0.105), bright=(0.50, 0.47, 0.44)):
                     height=hammer * 0.0045 + ash * 0.0010 + h * 0.0055)
 
 
-def rock(s, base=(0.030, 0.028, 0.029), pale=(0.135, 0.125, 0.120), rough=0.80, ember=True):
+def rock(s, base=(0.030, 0.028, 0.029), pale=(0.135, 0.125, 0.120), rough=0.80, ember=True, seams=1.0):
     grain = s.noise(34, 9, 0.68)
     chips = s.voronoi(44, 'F1', 0.9)
     fine = s.voronoi(120, 'DISTANCE_TO_EDGE', 0.8).ramp(0.05, 0.0)
@@ -371,6 +371,8 @@ def rock(s, base=(0.030, 0.028, 0.029), pale=(0.135, 0.125, 0.120), rough=0.80, 
     c = s.tint(c, s.ao.ramp(0.0, 0.8) * 0.65 + 0.35)
     # Heat creeps up from the gaps, and a few hairlines still glow.
     creep = (s.ao.ramp(0.46, 0.08) * (0.35 + grain * 0.9)).clamp()
+    if seams != 1.0:
+        creep = creep * seams
     line = s.voronoi(30, 'DISTANCE_TO_EDGE', 1.1).ramp(0.030, 0.0) * s.noise(9, 3).ramp(0.56, 0.68)
     light = heat(s, (creep * 0.55 + line * 0.80).clamp()) if ember else (0, 0, 0)
     return s.finish(c, 0.0, rough - s.edge * 0.22 + grain * 0.14, glow=light, height=grain * 0.0050 + chips * 0.0050 + layers * 0.0024 - fine * 0.0010 - line * 0.0016)
@@ -378,6 +380,11 @@ def rock(s, base=(0.030, 0.028, 0.029), pale=(0.135, 0.125, 0.120), rough=0.80, 
 
 def obsidian(s):
     return rock(s, (0.012, 0.012, 0.015), (0.050, 0.048, 0.055), 0.30)
+
+
+def basalt(s):
+    """Dark, close-grained stone for columns: cooler and heavier than loose rock."""
+    return rock(s, (0.013, 0.013, 0.016), (0.058, 0.056, 0.060), 0.56, seams=0.35)
 
 
 def lava(s):
@@ -407,9 +414,11 @@ MATERIALS = {
         'eye': lambda s: eye(s, (0.16, 0.42, 0.72), (0.02, 0.07, 0.16), 0.35),
     },
     'volcano': {
-        'iron': iron, 'rock': rock, 'obsidian': obsidian, 'lava': lava, 'wood': wood,
+        'iron': iron, 'rock': rock, 'basalt': basalt, 'obsidian': obsidian, 'lava': lava, 'wood': wood,
         'cloth': lambda s: cloth(s, (0.050, 0.0045, 0.0035), (0.185, 0.014, 0.009), (0.42, 0.20, 0.075), (0.105, 0.060, 0.048), 0.7,
                                  burnt=(0.012, 0.008, 0.007) if s.ornament and ('cape' in s.ornament or 'tabard' in s.ornament) else None),
+        'slate': lambda s: rock(s, (0.014, 0.014, 0.017), (0.075, 0.072, 0.076), 0.62, ember=False),
+        'charcloth': lambda s: cloth(s, (0.0070, 0.0066, 0.0080), (0.027, 0.025, 0.028), (0.34, 0.085, 0.022), (0.070, 0.066, 0.068), 0.0),
         'darkcloth': lambda s: cloth(s, (0.014, 0.010, 0.010), (0.050, 0.034, 0.030), (0.24, 0.10, 0.04), (0.085, 0.065, 0.055), 0.0),
         'leather': lambda s: leather(s, (0.060, 0.034, 0.022), (0.21, 0.125, 0.075)),
         'skin': lambda s: skin(s, (0.34, 0.19, 0.125), (0.40, 0.14, 0.09), (0.014, 0.010, 0.009), (0.22, 0.145, 0.115), soot=(0.022, 0.016, 0.014)),

@@ -32,7 +32,6 @@ def main():
     reset()
     model = importlib.import_module(piece).build(army, light=light, data=data_dir)
     model.fill_weights()
-    model.thrift = 14 if light else 0
     parts = model.parts
     print(f'{piece} {army}: {sum(p.triangles for p in parts)} triangles, {len(model.bones)} bones', flush=True)
     for name in sorted({p.name for p in parts}):
@@ -56,7 +55,7 @@ def main():
         data = {k: np.concatenate([v, other[k]]) for k, v in data.items()}
     name = f'{piece}-{army}' + ('-light' if light else '')
     path = OUT / f'{name}.glb'
-    build.export(path, model, data, pictures, name)
+    build.export(path, model, data, pictures, name, (68, 72, 74, 70) if light else (82, 86, 88, 84))
 
 
 if __name__ == '__main__':

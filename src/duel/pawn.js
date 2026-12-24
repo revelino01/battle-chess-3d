@@ -1,4 +1,5 @@
 import { Euler, Group, Matrix3, Quaternion, Vector3 } from 'three';
+import { Cloth, netsIn } from './cloth.js';
 import { reach, turnBetween } from './ik.js';
 import { clamp01 } from './tracks.js';
 
@@ -7,22 +8,33 @@ const Q = () => new Quaternion();
 const vec = (a) => new Vector3(a[0], a[1], a[2]);
 const euler = new Euler();
 const FINGERS = ['index', 'middle', 'ring', 'pinky'];
-const CAPE = { columns: 3, rows: 4 };
 
 /**
  * One fighter. All bones rest without rotation, so a bone's turn is simply how
  * far it is from the pose it was modelled in. Works in the space of `group`:
  * z ahead, x to the left, y up.
+ *
+ * kit: { offHand: 'shield' | 'blade', bladeLength, cloth: { <net>: options } }. With
+ * 'blade' the left hand holds a second weapon as the right hand does: `face` is then
+ * the way the blade points and `top` its edge.
  */
 export class Pawn {
-  constructor(army, model) {
+  constructor(army, model, kit = {}) {
     this.army = army;
+    this.kit = { offHand: 'shield', bladeLength: army === 'ice' ? 0.90 : 0.865, cloth: {}, ...kit };
     this.group = new Group();
     this.group.name = `pawn-${army}`;
     this.group.add(model);
     this.bones = {};
     this.rest = {};
     this.tail = {};
+    // A model that has been used before is still in its last pose: put it back first.
+    model.traverse((node) => {
+      if (!node.isBone) return;
+      const { x, y, z } = (node.userData.home ??= node.position.clone());
+      node.position.set(x, y, z);
+      node.quaternion.identity();
+    });
     model.updateMatrixWorld(true);
     model.traverse((node) => {
       if (node.isSkinnedMesh) this.mesh = node;
@@ -36,10 +48,11 @@ export class Pawn {
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
+    this.spin = 0; // of the ring that floats over a staff
     this.p = Object.fromEntries(Object.keys(this.bones).map((n) => [n, this.rest[n].clone()]));
     this.q = Object.fromEntries(Object.keys(this.bones).map((n) => [n, Q()]));
     this.#measure();
-    this.#makeCape();
+    this.cloths = Object.entries(netsIn(Object.keys(this.bones))).map(([name, size]) => new Cloth(this, name, size, this.kit.cloth[name]));
   }
 
   #measure() {
@@ -147,11 +160,13 @@ export class Pawn {
     this.#place('neck_01', chest.clone().slerp(head, 0.45));
     this.#place('head', head);
 
-    for (const s of ['l', 'r']) this.#arm(s, pose, shift, chest);
+    // The right hand first: the left one may hold on to the same weapon.
+    for (const s of ['r', 'l']) this.#arm(s, pose, shift, chest);
     for (const s of ['l', 'r']) this.#leg(s, ankles[s], hips);
     for (const [name, curl] of this.fingers) {
       const parent = this.bones[name].parent.name;
-      const open = pose.hands ? 1 - 0.55 * clamp01(pose.hands[0]) : 1;
+      let open = pose.hands ? 1 - 0.55 * clamp01(pose.hands[0]) : 1;
+      if (pose.open) open *= 1 - 0.8 * clamp01(pose.open[name.endsWith('l') ? 0 : 1]);
       this.#place(name, q[parent].clone().multiply(open < 1 ? Q().slerp(curl, open) : curl));
     }
   }
@@ -165,9 +180,16 @@ export class Pawn {
     if (shift[holder]) grip.add(shift[holder]);
     // The item fixes the hand, not the other way round.
     const item = right ? turnBetween(limb.along, limb.ahead, vec(pose.blade).normalize(), vec(pose.edge))
-      : turnBetween(limb.ahead, limb.along, vec(pose.face).normalize(), vec(pose.top));
+      : this.kit.offHand === 'blade' ? turnBetween(limb.along, limb.ahead, vec(pose.face).normalize(), vec(pose.top))
+        : turnBetween(limb.ahead, limb.along, vec(pose.face).normalize(), vec(pose.top));
     const free = pose.hands ? clamp01(pose.hands[0]) : 0;
-    const hand = grip.clone().sub(V().copy(limb.grip).applyQuaternion(item));
+    // A long handle can be held anywhere along it, and either way up.
+    const hold = right ? pose.gripR : pose.gripL;
+    const held = hold ? clamp01(hold[2]) : 0;
+    const turned = held > 0 ? item.clone().slerp(this.#onHaft(s, hold, right ? grip : p.weapon, right ? item : q.weapon, chest), held) : item;
+    const hand = grip.clone();
+    if (held > 0) hand.lerp(V().copy(this.limbs.r.along).multiplyScalar(hold[0]).applyQuaternion(right ? item : q.weapon).add(right ? grip : p.weapon), held);
+    hand.sub(V().copy(limb.grip).applyQuaternion(turned));
     if (free > 0) hand.lerp(new Vector3(...pose.hands.slice(right ? 4 : 1, right ? 7 : 4)), free);
 
     // The collar bone helps with a long or high reach.
@@ -191,7 +213,7 @@ export class Pawn {
     const bend = elbow.clone().sub(shoulder).addScaledVector(line, -elbow.clone().sub(shoulder).dot(line) / line.lengthSq());
     const upper = turnBetween(limb.upper, limb.elbow, elbow.clone().sub(shoulder), bend);
     let lower = turnBetween(limb.lower, limb.elbow, wrist.clone().sub(elbow), bend);
-    const palm = item.clone();
+    const palm = turned.clone();
     if (free > 0) palm.slerp(lower, free);
     // Half of the hand's twist is taken by the forearm, as in a real arm.
     const axis = wrist.clone().sub(elbow).normalize();
@@ -205,9 +227,33 @@ export class Pawn {
     this.#place(`hand_${s}`, palm, wrist);
     this.#place(`pauldron_${s}`, q[`clavicle_${s}`].clone().slerp(q[`upperarm_${s}`], 0.42));
     this.#place(`elbow_${s}`, upper.slerp(lower, 0.5), elbow);
-    const drop = grip.clone();
     this.#place(limb.item, item);
-    if (free > 0) p[limb.item].lerp(drop, free);
+    if (right && hold) p[limb.item].lerp(grip, held);
+    else if (hold) q[limb.item].copy(palm);
+    if (free > 0) p[limb.item].lerp(grip, free);
+    if (right && this.bones.ring) this.#ring(limb.along);
+  }
+
+  /** It turns over the end of the staff, and sways a little on nothing. */
+  #ring(along) {
+    const turn = Q().setFromAxisAngle(along, this.spin);
+    turn.multiply(Q().setFromAxisAngle(this.limbs.r.ahead, 0.10 * Math.sin(this.spin * 0.6)));
+    this.#place('ring', turn.premultiply(this.q.weapon));
+    this.p.ring.addScaledVector(V().copy(along).applyQuaternion(this.q.weapon), 0.012 * Math.sin(this.spin * 0.9));
+  }
+
+  /** How a hand turns when it holds a handle: hold = [place along it, turn over the handle, weight]. */
+  #onHaft(s, [offset, over], at, turn, chest) {
+    const limb = this.limbs[s];
+    const blade = V().copy(this.limbs.r.along).applyQuaternion(turn);
+    const target = at.clone().addScaledVector(blade, offset);
+    const socket = V().copy(this.rest[`upperarm_${s}`]).sub(this.rest.spine_03).applyQuaternion(chest).add(this.p.spine_03);
+    // The knuckles go on in the line of the forearm, which comes in from a low elbow.
+    const elbow = socket.lerp(target, 0.45).add(new Vector3(limb.sign * 0.10, -0.16, -0.06).applyQuaternion(chest));
+    const ahead = target.sub(elbow);
+    ahead.addScaledVector(blade, -ahead.dot(blade)).normalize();
+    const thumb = blade.applyAxisAngle(ahead, over * limb.sign);
+    return turnBetween(limb.along, limb.ahead, thumb, ahead);
   }
 
   #leg(s, { ankle, tip, bent }, hips) {
@@ -236,118 +282,21 @@ export class Pawn {
     this.#place(`tasset_${s}`, hips.clone().slerp(thigh, 0.62));
   }
 
-  // ---------- Cape ----------
+  // ---------- Cloth ----------
 
-  #makeCape() {
-    const { columns, rows } = CAPE;
-    this.cape = [];
-    for (let c = 0; c < columns; c++) {
-      const chain = [];
-      for (let r = 0; r <= rows; r++) {
-        const name = r < rows ? `cape_${c}_${r}` : null;
-        const at = name ? this.rest[name].clone() : this.rest[`cape_${c}_${rows - 1}`].clone().add(this.tail[`cape_${c}_${rows - 1}`]);
-        chain.push({ name, rest: at, now: at.clone(), before: at.clone() });
-      }
-      this.cape.push(chain);
-    }
-    this.links = [];
-    const link = (a, b, stiff) => this.links.push({ a, b, length: a.rest.distanceTo(b.rest), stiff });
-    for (let c = 0; c < columns; c++) {
-      for (let r = 0; r <= rows; r++) {
-        if (r < rows) link(this.cape[c][r], this.cape[c][r + 1], 1);
-        if (c < columns - 1) link(this.cape[c][r], this.cape[c + 1][r], 0.8);
-        if (r < rows - 1) link(this.cape[c][r], this.cape[c][r + 2], 0.25);
-      }
-    }
-    this.capeTime = 0;
+  /** Let the cloth hang from where the body is now. */
+  resetCape(rounds) {
+    for (const cloth of this.cloths) cloth.reset(rounds);
   }
 
-  /** Let the cloth hang from where the shoulders are now. */
-  resetCape() {
-    const turn = this.q.spine_03;
-    for (const chain of this.cape) {
-      for (const node of chain) {
-        node.now.copy(node.rest).sub(this.rest.spine_03).applyQuaternion(turn).add(this.p.spine_03);
-        node.now.y = Math.max(node.now.y, 0.03);
-        node.before.copy(node.now);
-      }
-    }
-    for (let i = 0; i < 40; i++) this.#stepCape(1 / 60, 0.8);
-  }
-
-  #stepCape(dt, drag = 0.965) {
-    const { p, q } = this;
-    this.capeTime += dt;
-    const gust = Math.sin(this.capeTime * 1.7) * 0.5 + Math.sin(this.capeTime * 3.1 + 1) * 0.3;
-    const move = V();
-    for (const [c, chain] of this.cape.entries()) {
-      chain.forEach((node, r) => {
-        if (r === 0) {
-          node.before.copy(node.now);
-          node.now.copy(node.rest).sub(this.rest.spine_03).applyQuaternion(q.spine_03).add(p.spine_03);
-          return;
-        }
-        move.subVectors(node.now, node.before).multiplyScalar(drag).clampLength(0, 0.12);
-        node.before.copy(node.now);
-        node.now.add(move);
-        node.now.y -= 9.8 * dt * dt;
-        node.now.z -= (0.5 + gust * 0.6 + 0.2 * Math.sin(c * 2 + this.capeTime * 2.3)) * dt * dt;
-      });
-    }
-    const bodies = [
-      ['pelvis', 'spine_03', 0.165], ['spine_03', 'neck_01', 0.150], ['thigh_l', 'calf_l', 0.115], ['thigh_r', 'calf_r', 0.115],
-      ['calf_l', 'foot_l', 0.095], ['calf_r', 'foot_r', 0.095],
-    ];
-    const line = V();
-    const near = V();
-    for (let round = 0; round < 4; round++) {
-      for (const { a, b, length, stiff } of this.links) {
-        line.subVectors(b.now, a.now);
-        const d = line.length() || 1e-6;
-        const fix = ((d - length) / d) * stiff;
-        const pinned = a === this.cape[0][0] || a === this.cape[1][0] || a === this.cape[2][0];
-        const bothPinned = pinned && (b === this.cape[1][0] || b === this.cape[2][0]);
-        if (bothPinned) continue;
-        if (pinned) b.now.addScaledVector(line, -fix);
-        else {
-          a.now.addScaledVector(line, fix * 0.5);
-          b.now.addScaledVector(line, -fix * 0.5);
-        }
-      }
-      for (const chain of this.cape) {
-        for (let r = 1; r < chain.length; r++) {
-          const { now } = chain[r];
-          for (const [from, to, radius] of bodies) {
-            line.subVectors(p[to], p[from]);
-            const k = clamp01(near.subVectors(now, p[from]).dot(line) / line.lengthSq());
-            near.copy(p[from]).addScaledVector(line, k).sub(now).negate();
-            const d = near.length();
-            if (d < radius && d > 1e-5) now.addScaledVector(near, (radius - d) / d);
-          }
-          now.y = Math.max(now.y, 0.025);
-        }
-      }
-    }
+  /** The group has moved: `matrix` takes a point from the old space to the new one. */
+  carry(matrix) {
+    for (const cloth of this.cloths) cloth.carry(matrix);
   }
 
   /** Move the cloth on, then hand everything to the skeleton. */
   update(delta) {
-    const steps = Math.min(4, Math.ceil(delta * 90));
-    for (let i = 0; i < steps; i++) this.#stepCape(Math.min(delta / steps, 1 / 60));
-    const { columns, rows } = CAPE;
-    for (let c = 0; c < columns; c++) {
-      const other = c < columns - 1 ? c + 1 : c - 1;
-      const sign = other > c ? 1 : -1;
-      for (let r = 0; r < rows; r++) {
-        const a = this.cape[c][r];
-        const b = this.cape[c][r + 1];
-        const along0 = b.rest.clone().sub(a.rest);
-        const along = b.now.clone().sub(a.now);
-        const side0 = this.cape[other][r + 1].rest.clone().sub(b.rest).multiplyScalar(sign);
-        const side = this.cape[other][r + 1].now.clone().sub(b.now).multiplyScalar(sign);
-        this.#place(a.name, turnBetween(along0, side0, along, side), a.now);
-      }
-    }
+    for (const cloth of this.cloths) cloth.update(delta, (name, turn, at) => this.#place(name, turn, at));
     this.#write();
   }
 
@@ -379,6 +328,12 @@ export class Pawn {
       .applyQuaternion(this.q.weapon).add(this.p.weapon).applyMatrix4(this.group.matrixWorld);
   }
 
+  /** The same for a blade in the left hand. */
+  offBlade(along) {
+    return V().copy(this.limbs.l.along).multiplyScalar(along * this.bladeLength)
+      .applyQuaternion(this.q.shield).add(this.p.shield).applyMatrix4(this.group.matrixWorld);
+  }
+
   shieldPoint(x, y, out = 0.10) {
     const { ahead, along } = this.limbs.l;
     const left = V().crossVectors(along, ahead);
@@ -395,6 +350,6 @@ export class Pawn {
   }
 
   get bladeLength() {
-    return this.army === 'ice' ? 0.90 : 0.865;
+    return this.kit.bladeLength;
   }
 }

@@ -57,7 +57,7 @@ export function weather(kind, count, random) {
 }
 
 /** The streak a fast blade leaves behind. */
-class Trail {
+export class Trail {
   constructor(color, length = 18) {
     this.length = length;
     this.marks = [];

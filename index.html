@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#141820" />
+    <title>Battle Chess 3D</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <main class="stage" aria-label="3D chessboard">
+        <canvas id="board-canvas" aria-label="Interactive chessboard"></canvas>
+        <div id="loading-banner" class="loading-banner" role="status" aria-live="polite" hidden>
+          Loading pieces…
+        </div>
+        <div id="mobile-hud" class="mobile-hud" aria-live="polite">
+          <div class="turn-pill">
+            <span id="mobile-turn-dot" class="turn-dot is-white" aria-hidden="true"></span>
+            <span id="mobile-turn-text">White to move</span>
+          </div>
+          <span id="mobile-status-badge" class="status-badge" hidden></span>
+        </div>
+      </main>
+
+      <aside class="panel" aria-label="Game controls and moves">
+        <header class="panel-header">
+          <h1 class="title">Battle Chess 3D</h1>
+          <p class="subtitle">Local two-player</p>
+        </header>
+
+        <section class="status-card" aria-live="polite">
+          <div class="turn-row">
+            <span id="turn-dot" class="turn-dot is-white" aria-hidden="true"></span>
+            <span id="turn-text" class="turn-text">White to move</span>
+          </div>
+          <p id="status-text" class="status-text">Ready to play</p>
+        </section>
+
+        <section class="controls" aria-label="Game actions">
+          <button id="btn-new-game" class="btn btn-primary" type="button">New game</button>
+          <button id="btn-undo" class="btn" type="button">Undo</button>
+          <button id="btn-flip" class="btn" type="button">Flip board</button>
+          <button id="btn-skip" class="btn btn-accent" type="button" disabled>Skip fight</button>
+          <button
+            id="btn-fast"
+            class="btn btn-toggle"
+            type="button"
+            aria-pressed="false"
+          >
+            <span class="toggle-dot" aria-hidden="true"></span>
+            <span>Fast mode</span>
+          </button>
+        </section>
+
+        <section class="moves-section" aria-label="Move history">
+          <div class="section-heading">
+            <span>Moves</span>
+            <span id="move-count" class="move-count">0</span>
+          </div>
+          <div id="move-list" class="move-list" role="log" aria-live="off">
+            <p class="moves-empty">No moves yet</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <div id="promotion-modal" class="modal-backdrop" hidden>
+      <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="promotion-title"
+      >
+        <h2 id="promotion-title" class="modal-title">Promote pawn</h2>
+        <div class="promotion-grid">
+          <button class="promo-btn" type="button" data-piece="q">
+            <span class="promo-glyph" data-glyph="q" aria-hidden="true">♕</span>
+            <span>Queen</span>
+          </button>
+          <button class="promo-btn" type="button" data-piece="r">
+            <span class="promo-glyph" data-glyph="r" aria-hidden="true">♖</span>
+            <span>Rook</span>
+          </button>
+          <button class="promo-btn" type="button" data-piece="b">
+            <span class="promo-glyph" data-glyph="b" aria-hidden="true">♗</span>
+            <span>Bishop</span>
+          </button>
+          <button class="promo-btn" type="button" data-piece="n">
+            <span class="promo-glyph" data-glyph="n" aria-hidden="true">♘</span>
+            <span>Knight</span>
+          </button>
+        </div>
+        <button id="btn-promo-cancel" class="btn modal-cancel" type="button">Cancel</button>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -26,7 +26,7 @@
       <aside class="panel" aria-label="Game controls and moves">
         <header class="panel-header">
           <h1 class="title">Battle Chess 3D</h1>
-          <p class="subtitle">Local two-player</p>
+          <p id="mode-subtitle" class="subtitle">Local two-player</p>
         </header>
 
         <section class="status-card" aria-live="polite">
@@ -42,6 +42,9 @@
           <button id="btn-undo" class="btn" type="button">Undo</button>
           <button id="btn-flip" class="btn" type="button">Flip board</button>
           <button id="btn-skip" class="btn btn-accent" type="button" disabled>Skip fight</button>
+          <button id="btn-retry" class="btn btn-retry" type="button" hidden>
+            Retry computer move
+          </button>
           <button
             id="btn-fast"
             class="btn btn-toggle"
@@ -63,6 +66,66 @@
           </div>
         </section>
       </aside>
+    </div>
+
+    <div id="new-game-modal" class="modal-backdrop" hidden>
+      <div
+        class="modal modal-wide"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="new-game-title"
+      >
+        <h2 id="new-game-title" class="modal-title">New game</h2>
+
+        <fieldset class="option-group">
+          <legend class="option-label">Mode</legend>
+          <div class="segmented-row" role="group" aria-label="Game mode">
+            <button class="choice-btn" type="button" data-mode="two-player" aria-pressed="true">
+              Two players
+            </button>
+            <button class="choice-btn" type="button" data-mode="computer" aria-pressed="false">
+              Vs computer
+            </button>
+          </div>
+        </fieldset>
+
+        <div id="computer-options" class="computer-options" hidden>
+          <fieldset class="option-group">
+            <legend class="option-label">Level</legend>
+            <div class="segmented-row segmented-3" role="group" aria-label="Computer level">
+              <button class="choice-btn" type="button" data-level="easy" aria-pressed="false">
+                Easy
+              </button>
+              <button class="choice-btn" type="button" data-level="medium" aria-pressed="true">
+                Medium
+              </button>
+              <button class="choice-btn" type="button" data-level="hard" aria-pressed="false">
+                Hard
+              </button>
+            </div>
+          </fieldset>
+
+          <fieldset class="option-group">
+            <legend class="option-label">Play as</legend>
+            <div class="segmented-row segmented-3" role="group" aria-label="Your side">
+              <button class="choice-btn" type="button" data-side="w" aria-pressed="true">
+                White
+              </button>
+              <button class="choice-btn" type="button" data-side="b" aria-pressed="false">
+                Black
+              </button>
+              <button class="choice-btn" type="button" data-side="random" aria-pressed="false">
+                Random
+              </button>
+            </div>
+          </fieldset>
+        </div>
+
+        <div class="modal-actions">
+          <button id="btn-new-game-cancel" class="btn" type="button">Cancel</button>
+          <button id="btn-new-game-start" class="btn btn-primary" type="button">Start game</button>
+        </div>
+      </div>
     </div>
 
     <div id="promotion-modal" class="modal-backdrop" hidden>

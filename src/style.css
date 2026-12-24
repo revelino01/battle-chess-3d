@@ -128,6 +128,31 @@ body {
   border-color: rgba(232, 98, 87, 0.5);
 }
 
+.status-card.is-thinking {
+  border-color: rgba(82, 196, 176, 0.45);
+}
+
+.status-card.is-error {
+  background: var(--danger-bg);
+  border-color: rgba(232, 98, 87, 0.55);
+}
+
+.turn-dot.is-thinking {
+  animation: thinking-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes thinking-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(0.84);
+    opacity: 0.55;
+  }
+}
+
 .turn-row {
   display: flex;
   align-items: center;
@@ -172,6 +197,16 @@ body {
 
 .status-card.is-gameover .status-text {
   color: #ffb0a8;
+  font-weight: 600;
+}
+
+.status-card.is-thinking .status-text {
+  color: #8ee5d5;
+  font-weight: 600;
+}
+
+.status-card.is-error .status-text {
+  color: #ffc2bc;
   font-weight: 600;
 }
 
@@ -243,6 +278,22 @@ body {
 
 .btn-toggle {
   grid-column: 1 / -1;
+}
+
+.btn-retry {
+  grid-column: 1 / -1;
+  background: rgba(232, 98, 87, 0.2);
+  border-color: rgba(232, 98, 87, 0.55);
+  color: #ffc2bc;
+}
+
+.btn-retry:hover:not(:disabled) {
+  background: rgba(232, 98, 87, 0.32);
+  border-color: rgba(232, 98, 87, 0.72);
+}
+
+.btn-retry[hidden] {
+  display: none;
 }
 
 .toggle-dot {
@@ -425,6 +476,93 @@ body {
   width: 100%;
 }
 
+/* New game dialog */
+.modal-wide {
+  width: min(390px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.option-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.option-label {
+  padding: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.computer-options {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.computer-options[hidden] {
+  display: none;
+}
+
+.segmented-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.segmented-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.choice-btn {
+  appearance: none;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.choice-btn:hover {
+  background: var(--surface-hover);
+  border-color: rgba(255, 240, 214, 0.22);
+}
+
+.choice-btn[aria-pressed='true'] {
+  background: rgba(82, 196, 176, 0.2);
+  border-color: rgba(82, 196, 176, 0.6);
+  color: #a6efe2;
+}
+
+.choice-btn:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+.modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.modal-actions .btn {
+  min-height: 44px;
+}
+
 /* Mobile / narrow portrait layout */
 @media (max-width: 899px) {
   .app {
@@ -474,6 +612,31 @@ body {
     color: #ffb0a8;
   }
 
+  .status-badge.is-thinking {
+    border-color: rgba(82, 196, 176, 0.55);
+    color: #8ee5d5;
+  }
+
+  .status-badge.is-error {
+    border-color: rgba(232, 98, 87, 0.65);
+    color: #ffc2bc;
+  }
+
+  .turn-pill {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  #mobile-turn-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .status-badge {
+    flex-shrink: 0;
+  }
+
   .panel {
     flex: 0 0 auto;
     border-left: none;
@@ -504,6 +667,10 @@ body {
 
   .btn-toggle {
     grid-column: auto;
+  }
+
+  .controls .btn-retry {
+    flex: 1 1 100%;
   }
 
   .moves-section {

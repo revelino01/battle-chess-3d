@@ -1,11 +1,24 @@
 const WHITE_GLYPHS = { q: '♕', r: '♖', b: '♗', n: '♘' };
 const BLACK_GLYPHS = { q: '♛', r: '♜', b: '♝', n: '♞' };
 
+const LEVEL_LABELS = {
+  easy: 'Easy',
+  medium: 'Medium',
+  hard: 'Hard',
+};
+
 function colorLabel(color) {
   return color === 'w' ? 'White' : 'Black';
 }
 
-function formatStatus(status) {
+function formatStatus(status, options = {}) {
+  const {
+    mode = 'two-player',
+    computerColor = null,
+    aiThinking = false,
+    aiError = null,
+  } = options;
+
   if (status.isCheckmate) {
     return {
       turn: 'Game over',
@@ -55,6 +68,28 @@ function formatStatus(status) {
     };
   }
 
+  const isComputerTurn = mode === 'computer' && status.turn === computerColor;
+
+  if (aiError && isComputerTurn) {
+    return {
+      turn: `${colorLabel(status.turn)} to move`,
+      message: `${aiError} Retry or start a new game.`,
+      badge: 'AI failed',
+      tone: 'error',
+    };
+  }
+
+  if (aiThinking && isComputerTurn) {
+    return {
+      turn: 'Computer is thinking...',
+      message: status.isCheck
+        ? `${colorLabel(status.turn)} is in check · Computer is thinking...`
+        : 'Computer is thinking...',
+      badge: status.isCheck ? 'Check' : '',
+      tone: 'thinking',
+    };
+  }
+
   const turnText = `${colorLabel(status.turn)} to move`;
   if (status.isCheck) {
     return {
@@ -66,7 +101,7 @@ function formatStatus(status) {
   }
   return {
     turn: turnText,
-    message: 'Click a piece to see legal moves',
+    message: isComputerTurn ? 'Computer turn' : 'Click a piece to see legal moves',
     badge: '',
     tone: 'normal',
   };
@@ -78,8 +113,10 @@ export function createUI({
   onFlipBoard,
   onSkipFight,
   onToggleFastMode,
+  onRetryAI,
 }) {
   const loadingBanner = document.getElementById('loading-banner');
+  const modeSubtitle = document.getElementById('mode-subtitle');
   const statusCard = document.querySelector('.status-card');
   const turnDot = document.getElementById('turn-dot');
   const turnText = document.getElementById('turn-text');
@@ -93,10 +130,19 @@ export function createUI({
   const btnUndo = document.getElementById('btn-undo');
   const btnFlip = document.getElementById('btn-flip');
   const btnSkip = document.getElementById('btn-skip');
+  const btnRetry = document.getElementById('btn-retry');
   const btnFast = document.getElementById('btn-fast');
 
   const moveCount = document.getElementById('move-count');
   const moveList = document.getElementById('move-list');
+
+  const newGameModal = document.getElementById('new-game-modal');
+  const computerOptions = document.getElementById('computer-options');
+  const btnNewGameStart = document.getElementById('btn-new-game-start');
+  const btnNewGameCancel = document.getElementById('btn-new-game-cancel');
+  const modeButtons = [...newGameModal.querySelectorAll('[data-mode]')];
+  const levelButtons = [...newGameModal.querySelectorAll('[data-level]')];
+  const sideButtons = [...newGameModal.querySelectorAll('[data-side]')];
 
   const promoModal = document.getElementById('promotion-modal');
   const promoCancel = document.getElementById('btn-promo-cancel');
@@ -107,9 +153,82 @@ export function createUI({
   btnUndo.addEventListener('click', onUndo);
   btnFlip.addEventListener('click', onFlipBoard);
   btnSkip.addEventListener('click', onSkipFight);
+  btnRetry.addEventListener('click', onRetryAI);
   btnFast.addEventListener('click', onToggleFastMode);
 
   let pendingPromoResolve = null;
+  let pendingNewGameResolve = null;
+  let draftMode = 'two-player';
+  let draftLevel = 'medium';
+  let draftSide = 'w';
+
+  function syncNewGameDialog() {
+    for (const btn of modeButtons) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.mode === draftMode));
+    }
+    for (const btn of levelButtons) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.level === draftLevel));
+    }
+    for (const btn of sideButtons) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.side === draftSide));
+    }
+    computerOptions.hidden = draftMode !== 'computer';
+  }
+
+  function closeNewGame(choice) {
+    if (!pendingNewGameResolve) return;
+    const resolve = pendingNewGameResolve;
+    pendingNewGameResolve = null;
+    newGameModal.hidden = true;
+    resolve(choice);
+  }
+
+  for (const btn of modeButtons) {
+    btn.addEventListener('click', () => {
+      draftMode = btn.dataset.mode;
+      syncNewGameDialog();
+    });
+  }
+  for (const btn of levelButtons) {
+    btn.addEventListener('click', () => {
+      draftLevel = btn.dataset.level;
+      syncNewGameDialog();
+    });
+  }
+  for (const btn of sideButtons) {
+    btn.addEventListener('click', () => {
+      draftSide = btn.dataset.side;
+      syncNewGameDialog();
+    });
+  }
+  btnNewGameStart.addEventListener('click', () => {
+    closeNewGame({
+      mode: draftMode,
+      level: draftLevel,
+      side: draftSide,
+    });
+  });
+  btnNewGameCancel.addEventListener('click', () => closeNewGame(null));
+  newGameModal.addEventListener('click', (event) => {
+    if (event.target === newGameModal) {
+      closeNewGame(null);
+    }
+  });
+
+  function chooseNewGame({ mode = 'two-player', level = 'medium', side = 'w' } = {}) {
+    if (pendingNewGameResolve) {
+      closeNewGame(null);
+    }
+    draftMode = mode === 'computer' ? 'computer' : 'two-player';
+    draftLevel = LEVEL_LABELS[level] ? level : 'medium';
+    draftSide = side === 'b' || side === 'random' ? side : 'w';
+    syncNewGameDialog();
+    newGameModal.hidden = false;
+    btnNewGameStart.focus();
+    return new Promise((resolve) => {
+      pendingNewGameResolve = resolve;
+    });
+  }
 
   function closePromotion(choice) {
     if (!pendingPromoResolve) return;
@@ -131,8 +250,12 @@ export function createUI({
     }
   });
   window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && pendingPromoResolve) {
-      closePromotion(null);
+    if (event.key === 'Escape') {
+      if (pendingNewGameResolve) {
+        closeNewGame(null);
+      } else if (pendingPromoResolve) {
+        closePromotion(null);
+      }
     }
   });
 
@@ -159,14 +282,26 @@ export function createUI({
     loadingBanner.hidden = !visible;
   }
 
-  function updateStatus(status) {
-    const info = formatStatus(status);
+  function updateStatus(status, options = {}) {
+    const info = formatStatus(status, options);
     const isWhite = status.turn === 'w';
+    const isThinking = info.tone === 'thinking';
+
+    if (modeSubtitle) {
+      if (options.mode === 'computer') {
+        const levelLabel = LEVEL_LABELS[options.level] ?? 'Medium';
+        modeSubtitle.textContent = `Vs computer · ${levelLabel}`;
+      } else {
+        modeSubtitle.textContent = 'Local two-player';
+      }
+    }
 
     turnDot.classList.toggle('is-white', isWhite);
     turnDot.classList.toggle('is-black', !isWhite);
+    turnDot.classList.toggle('is-thinking', isThinking);
     mobileTurnDot.classList.toggle('is-white', isWhite);
     mobileTurnDot.classList.toggle('is-black', !isWhite);
+    mobileTurnDot.classList.toggle('is-thinking', isThinking);
 
     turnText.textContent = info.turn;
     mobileTurnText.textContent = info.turn;
@@ -174,11 +309,15 @@ export function createUI({
 
     statusCard.classList.toggle('is-check', info.tone === 'check');
     statusCard.classList.toggle('is-gameover', info.tone === 'gameover');
+    statusCard.classList.toggle('is-thinking', isThinking);
+    statusCard.classList.toggle('is-error', info.tone === 'error');
 
     mobileStatusBadge.textContent = info.badge;
     mobileStatusBadge.hidden = !info.badge;
     mobileStatusBadge.classList.toggle('is-check', info.tone === 'check');
     mobileStatusBadge.classList.toggle('is-gameover', info.tone === 'gameover');
+    mobileStatusBadge.classList.toggle('is-thinking', isThinking);
+    mobileStatusBadge.classList.toggle('is-error', info.tone === 'error');
   }
 
   function updateMoveList(moves) {
@@ -224,11 +363,20 @@ export function createUI({
     moveList.scrollTop = moveList.scrollHeight;
   }
 
-  function updateControls({ animating, fightActive, canUndo, fastMode, loading }) {
+  function updateControls({
+    animating,
+    fightActive,
+    canUndo,
+    fastMode,
+    loading,
+    aiError = null,
+  }) {
     btnNewGame.disabled = animating || loading;
     btnUndo.disabled = animating || loading || !canUndo;
     btnFlip.disabled = fightActive;
     btnSkip.disabled = !fightActive;
+    btnRetry.hidden = !aiError;
+    btnRetry.disabled = animating || loading;
     btnFast.setAttribute('aria-pressed', String(Boolean(fastMode)));
   }
 
@@ -237,6 +385,7 @@ export function createUI({
     updateStatus,
     updateMoveList,
     updateControls,
+    chooseNewGame,
     choosePromotion,
     cancelPromotion,
   };

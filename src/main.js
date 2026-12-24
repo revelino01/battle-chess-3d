@@ -1,10 +1,12 @@
 import { createGame } from './core/game.js';
 import { createBoardView } from './core/boardView.js';
 import { createUI } from './core/ui.js';
+import { createAIClient } from './core/ai/client.js';
 import { createFightDirector } from './fights/index.js';
 
 const canvas = document.getElementById('board-canvas');
 const game = createGame();
+const aiClient = createAIClient();
 
 let selectedSquare = null;
 let selectedMoves = [];
@@ -12,6 +14,16 @@ let animating = false;
 let fightActive = false;
 let fastMode = false;
 let loading = true;
+
+let gameMode = 'two-player';
+let computerLevel = 'medium';
+let playerSideChoice = 'w';
+let playerColor = 'w';
+let computerColor = null;
+let aiThinking = false;
+let aiError = null;
+let newGameDialogOpen = false;
+let searchGeneration = 0;
 
 const boardView = createBoardView({
   canvas,
@@ -38,7 +50,29 @@ const ui = createUI({
   onFlipBoard: handleFlipBoard,
   onSkipFight: handleSkipFight,
   onToggleFastMode: handleToggleFastMode,
+  onRetryAI: handleRetryAI,
 });
+
+function isComputerTurn() {
+  return (
+    gameMode === 'computer' &&
+    !game.status().isGameOver &&
+    game.turn() === computerColor
+  );
+}
+
+function canPlayerUndo(history = game.history()) {
+  if (gameMode === 'computer') {
+    return history.some((m) => m.color === playerColor);
+  }
+  return history.length > 0;
+}
+
+function cancelAISearch() {
+  searchGeneration += 1;
+  aiThinking = false;
+  aiClient.cancel();
+}
 
 function refreshHighlights() {
   const st = game.status();
@@ -58,20 +92,88 @@ function clearSelection() {
 
 function syncUI() {
   const history = game.history();
-  ui.updateStatus(game.status());
+  ui.updateStatus(game.status(), {
+    mode: gameMode,
+    level: computerLevel,
+    computerColor,
+    aiThinking,
+    aiError,
+  });
   ui.updateMoveList(history);
   ui.updateControls({
     animating,
     fightActive,
-    canUndo: history.length > 0,
+    canUndo: canPlayerUndo(history),
     fastMode,
     loading,
+    aiThinking,
+    aiError,
   });
 }
 
 function syncAll() {
   refreshHighlights();
   syncUI();
+}
+
+async function maybeStartComputerMove() {
+  if (loading || animating || newGameDialogOpen || aiThinking || aiError) return;
+  if (!isComputerTurn()) return;
+
+  const gen = ++searchGeneration;
+  aiThinking = true;
+  clearSelection();
+  syncAll();
+
+  const payload = {
+    initialFen: game.initialFen(),
+    moves: game.history().map((m) =>
+      m.promotion
+        ? { from: m.from, to: m.to, promotion: m.promotion }
+        : { from: m.from, to: m.to },
+    ),
+    level: computerLevel,
+  };
+
+  try {
+    const result = await aiClient.requestMove(payload);
+    if (result.cancelled || gen !== searchGeneration) return;
+    if (loading || animating || newGameDialogOpen || !isComputerTurn()) {
+      aiThinking = false;
+      syncAll();
+      return;
+    }
+
+    if (!result.move) {
+      aiThinking = false;
+      syncAll();
+      return;
+    }
+
+    const wantedPromo = result.move.promotion ?? null;
+    const legal = game
+      .legalMoves(result.move.from)
+      .find(
+        (m) =>
+          m.to === result.move.to &&
+          (m.promotion ?? null) === wantedPromo,
+      );
+    if (!legal) {
+      throw new Error('Computer returned an illegal move.');
+    }
+
+    aiThinking = false;
+    const moveInput = legal.promotion
+      ? { from: legal.from, to: legal.to, promotion: legal.promotion }
+      : { from: legal.from, to: legal.to };
+    await executeMove(moveInput);
+  } catch (err) {
+    if (gen !== searchGeneration) return;
+    console.error('Computer move failed:', err);
+    aiThinking = false;
+    aiError = err?.message || 'Computer move failed.';
+    syncAll();
+  }
 }
 
 async function executeMove(moveInput) {
@@ -137,11 +239,13 @@ async function executeMove(moveInput) {
   animating = false;
   boardView.setInputLocked(false);
   syncAll();
+  maybeStartComputerMove();
 }
 
 async function handleSquareClick(clicked, groundSquare) {
-  if (animating || loading) return;
+  if (animating || loading || aiThinking || newGameDialogOpen) return;
   if (game.status().isGameOver) return;
+  if (isComputerTurn()) return;
 
   // The selected piece can hide a legal square behind it; favour the move there.
   const hidesLegalMove =
@@ -161,7 +265,16 @@ async function handleSquareClick(clicked, groundSquare) {
       if (needsPromotion) {
         const from = selectedSquare;
         const chosen = await ui.choosePromotion(game.turn());
-        if (!chosen || animating || loading) return;
+        if (
+          !chosen ||
+          animating ||
+          loading ||
+          aiThinking ||
+          newGameDialogOpen ||
+          isComputerTurn()
+        ) {
+          return;
+        }
         await executeMove({ from, to: square, promotion: chosen });
       } else {
         await executeMove({ from: selectedSquare, to: square });
@@ -171,7 +284,11 @@ async function handleSquareClick(clicked, groundSquare) {
   }
 
   const piece = game.get(square);
-  if (piece && piece.color === game.turn()) {
+  if (
+    piece &&
+    piece.color === game.turn() &&
+    (gameMode !== 'computer' || piece.color === playerColor)
+  ) {
     selectedSquare = square;
     selectedMoves = game.legalMoves(square);
     refreshHighlights();
@@ -181,23 +298,91 @@ async function handleSquareClick(clicked, groundSquare) {
   }
 }
 
-function handleNewGame() {
-  if (animating || loading) return;
+async function handleNewGame() {
+  if (animating || loading || newGameDialogOpen) return;
+
   ui.cancelPromotion();
+  const wasThinking = aiThinking;
+  cancelAISearch();
+  newGameDialogOpen = true;
+  syncAll();
+
+  const choice = await ui.chooseNewGame({
+    mode: gameMode,
+    level: computerLevel,
+    side: playerSideChoice,
+  });
+  newGameDialogOpen = false;
+
+  if (!choice) {
+    if (wasThinking || (isComputerTurn() && !aiError)) {
+      maybeStartComputerMove();
+    } else {
+      syncAll();
+    }
+    return;
+  }
+
+  cancelAISearch();
+  aiError = null;
   clearSelection();
+
+  gameMode = choice.mode === 'computer' ? 'computer' : 'two-player';
+  computerLevel = choice.level;
+  playerSideChoice = choice.side;
+
+  if (gameMode === 'computer') {
+    playerColor =
+      choice.side === 'random'
+        ? Math.random() < 0.5
+          ? 'w'
+          : 'b'
+        : choice.side;
+    computerColor = playerColor === 'w' ? 'b' : 'w';
+    boardView.setFlipped(playerColor === 'b');
+  } else {
+    playerColor = 'w';
+    computerColor = null;
+    boardView.setFlipped(false);
+  }
+
   game.reset();
   boardView.syncFromBoard(game.board());
   syncAll();
+  maybeStartComputerMove();
 }
 
 function handleUndo() {
   if (animating || loading) return;
   ui.cancelPromotion();
-  const undone = game.undo();
-  if (!undone) return;
+  cancelAISearch();
+  aiError = null;
+
+  if (gameMode === 'computer') {
+    if (!canPlayerUndo()) {
+      syncAll();
+      return;
+    }
+    if (game.turn() === playerColor) {
+      game.undo();
+    }
+    while (game.history().length > 0 && game.turn() !== playerColor) {
+      game.undo();
+    }
+  } else {
+    const undone = game.undo();
+    if (!undone) return;
+  }
+
   clearSelection();
   boardView.syncFromBoard(game.board());
   syncAll();
+}
+
+function handleRetryAI() {
+  if (animating || loading || newGameDialogOpen || !isComputerTurn()) return;
+  aiError = null;
+  maybeStartComputerMove();
 }
 
 function handleFlipBoard() {
@@ -223,6 +408,10 @@ function handleToggleFastMode() {
   }
   syncUI();
 }
+
+window.addEventListener('beforeunload', () => {
+  aiClient.dispose();
+});
 
 async function init() {
   syncAll();

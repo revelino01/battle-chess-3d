@@ -43,7 +43,8 @@ function normalizeMove(move) {
 }
 
 export function createGame(initialFen) {
-  const chess = initialFen ? new Chess(initialFen) : new Chess();
+  const startFen = initialFen ?? null;
+  const chess = startFen ? new Chess(startFen) : new Chess();
 
   function turn() {
     return chess.turn();
@@ -140,6 +141,10 @@ export function createGame(initialFen) {
     return chess.fen();
   }
 
+  function getInitialFen() {
+    return startFen;
+  }
+
   return {
     turn,
     legalMoves,
@@ -153,5 +158,6 @@ export function createGame(initialFen) {
     get,
     findKing,
     fen,
+    initialFen: getInitialFen,
   };
 }

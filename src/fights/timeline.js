@@ -10,6 +10,7 @@ export class Timeline {
     this.end = 0;
     this.items = [];
     this.hold = 0;
+    this.stopped = false;
   }
 
   /** Run once when the clock passes `at`. */
@@ -24,6 +25,11 @@ export class Timeline {
     this.items.push({ at: from, to, run, ease, done: false });
     this.end = Math.max(this.end, to);
     return this;
+  }
+
+  /** Nothing runs after this, not even the rest of the step in progress. */
+  stop() {
+    this.stopped = true;
   }
 
   /** Near-freeze for a moment, so a blow feels heavy. */
@@ -43,7 +49,7 @@ export class Timeline {
       this.sorted = true;
     }
     for (const item of this.items) {
-      if (item.at > this.time) break;
+      if (this.stopped || item.at > this.time) break;
       if (item.done) continue;
       if (item.to === undefined) {
         item.done = true;

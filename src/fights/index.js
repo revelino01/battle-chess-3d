@@ -3,7 +3,8 @@ import { Actor } from './actor.js';
 import { createArmy } from './army.js';
 import { FightCamera } from './camera.js';
 import { Effects } from './effects.js';
-import { pawnDuel, singleBlow, Stage } from './fights.js';
+import { chooseFight } from './fights.js';
+import { Stage } from './stage.js';
 import { smooth, Timeline } from './timeline.js';
 
 const ARMY_URL = `${import.meta.env?.BASE_URL ?? '/'}assets/army.glb`;
@@ -23,7 +24,7 @@ function clearView(characters, scene, stage, timeline) {
     const towards = offset.dot(camera.side);
     const along = offset.dot(stage.forward);
     const inFront = towards > 0.3 && towards < camera.distance && Math.abs(along) < 1.5;
-    const inTheWay = Math.abs(towards) <= 0.45 && Math.abs(along) < 1.5;
+    const inTheWay = Math.abs(towards) <= stage.clearance && Math.abs(along) < 1.5;
     return inFront || inTheWay;
   }).map((object) => ({ object, scale: object.scale.clone() }));
   const resize = (k) => blockers.forEach(({ object, scale }) => object.scale.copy(scale).multiplyScalar(Math.max(0.001, k)));
@@ -34,11 +35,20 @@ function clearView(characters, scene, stage, timeline) {
   return () => blockers.forEach(({ object, scale }) => object.scale.copy(scale));
 }
 
-export function createFightDirector({ scene, camera }) {
+export function createFightDirector({ scene, camera, sound }) {
   const characters = new WeakMap(); // object given to core -> Character
   let army = null;
   let fast = false;
   let fight = null;
+
+  /** Sound is an extra: without it, or when it fails, the fight goes on. */
+  function play(name, options) {
+    try {
+      sound?.play(name, options);
+    } catch (error) {
+      console.warn(`Sound "${name}" failed.`, error);
+    }
+  }
 
   function start({ attacker, victim, to }) {
     const timeline = new Timeline();
@@ -60,10 +70,8 @@ export function createFightDirector({ scene, camera }) {
       victim.object.visible = false;
     };
     try {
-      const stage = new Stage({ timeline, camera: view, effects, attacker: a, victim: v, destination });
-      const isDuel = attacker.type === 'p' && victim.type === 'p' && a.character && v.character;
-      if (isDuel && !fast) pawnDuel(stage);
-      else singleBlow(stage, { attackerType: attacker.type, fast });
+      const stage = new Stage({ timeline, camera: view, effects, attacker: a, victim: v, destination, play });
+      chooseFight(a, v, fast)(stage, { fast });
       clear = clearView(characters, scene, stage, timeline);
     } catch (error) {
       cleanUp();
@@ -76,6 +84,7 @@ export function createFightDirector({ scene, camera }) {
     const done = fight;
     if (!done) return;
     fight = null;
+    done.timeline.stop();
     done.cleanUp();
     if (error) done.reject(error);
     else done.resolve();
@@ -126,10 +135,12 @@ export function createFightDirector({ scene, camera }) {
       if (current) {
         try {
           fightDelta = current.timeline.advance(Math.min(delta, MAX_STEP));
-          current.actors.forEach((actor) => actor.apply());
-          current.view.update(Math.min(delta, MAX_STEP));
-          current.effects.update(fightDelta);
-          if (current.timeline.finished) finish();
+          if (current === fight) { // a cue may have ended it
+            current.actors.forEach((actor) => actor.apply());
+            current.view.update(Math.min(delta, MAX_STEP));
+            current.effects.update(fightDelta);
+            if (current.timeline.finished) finish();
+          }
         } catch (error) {
           finish(error);
         }

@@ -9,6 +9,9 @@ export const TYPES = ['p', 'n', 'b', 'r', 'q', 'k'];
 
 const SCALE = { p: 0.46, n: 0.48, b: 0.5, r: 0.52, q: 0.52, k: 0.53 };
 
+// From the grip to the end of the weapon, in model units.
+const WEAPON_LENGTH = { p: 1.44, n: 1.44, b: 1.25, r: 1.36, q: 0.98, k: 2 };
+
 // How a piece carries its weapons while it waits on its square. The pack's idle
 // points them forwards, which would reach into the next square.
 // tilt is [forwards, sideways] from upright; lift slides the grip along the shaft.
@@ -92,6 +95,13 @@ class Character {
   bonePosition(bone, target = new Vector3()) {
     this.object.updateWorldMatrix(true, true);
     return this.object.getObjectByName(trackName(bone)).getWorldPosition(target);
+  }
+
+  /** A point on the weapon: 0 is the grip, 1 the tip. */
+  weaponPoint(along = 0.6, hand = 'r') {
+    this.object.updateWorldMatrix(true, true);
+    const grip = this.object.getObjectByName(`handslot${hand}`);
+    return grip.localToWorld(new Vector3(0, WEAPON_LENGTH[this.type] * along, 0));
   }
 
   update(delta) {

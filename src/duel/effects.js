@@ -11,7 +11,7 @@ export const TINT = {
 };
 
 /** Snow on one side and embers on the other. The graphics card moves them. */
-function weather(kind, count, random) {
+export function weather(kind, count, random) {
   const g = new BufferGeometry();
   const seeds = new Float32Array(count * 4);
   for (let i = 0; i < seeds.length; i++) seeds[i] = random();
@@ -117,7 +117,7 @@ class Trail {
 }
 
 /** A fixed number of small solid bits: sparks, ice splinters, glowing cinders. */
-class Bits {
+export class Bits {
   constructor(geometry, material, count) {
     this.mesh = new InstancedMesh(geometry, material, count);
     this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);

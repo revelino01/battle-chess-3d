@@ -10,7 +10,7 @@ const HAZE = `vec3 haze(float x) { return mix(vec3(0.045, 0.10, 0.20), vec3(0.26
 export const RADIUS = 3.9;
 
 /** Stone whose colour, cracks, frost and lava depend on where it is in the arena. */
-function stone(texture, { scale, tint, board = false, rough = 0.86, glow = 1 }) {
+export function stone(texture, { scale, tint, board = false, rough = 0.86, glow = 1 }) {
   const material = new MeshStandardMaterial({ color: tint, roughness: rough, metalness: 0 });
   const uniforms = { uStone: { value: texture }, uTime: { value: 0 }, uGlow: { value: glow } };
   material.userData.uniforms = uniforms;
@@ -97,7 +97,7 @@ function stone(texture, { scale, tint, board = false, rough = 0.86, glow = 1 }) 
   return material;
 }
 
-function sky() {
+export function sky() {
   const material = new ShaderMaterial({
     side: BackSide, depthWrite: false, fog: false,
     uniforms: { uTime: { value: 0 } },
@@ -178,7 +178,7 @@ export function surroundings(renderer, warm) {
 }
 
 /** A long crystal with six sides, one unit tall. */
-function crystalShape() {
+export function crystalShape() {
   const points = [];
   const index = [];
   for (const [y, r] of [[0, 0.13], [0.68, 0.17]]) {
@@ -197,7 +197,7 @@ function crystalShape() {
   return flat;
 }
 
-function scatter(geometry, material, places) {
+export function scatter(geometry, material, places) {
   const mesh = new InstancedMesh(geometry, material, places.length);
   const o = new Object3D();
   places.forEach(({ at, turn = [0, 0, 0], size }, i) => {

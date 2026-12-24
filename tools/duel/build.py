@@ -211,6 +211,8 @@ def export(path, body, data, pictures, name):
             node['children'] = kids
         if bone in body.tails:
             node['extras'] = {'tail': [round(float(x), 6) for x in body.tails[bone] - body.heads[bone]]}
+        if bone in getattr(body, 'extras', {}):
+            node.setdefault('extras', {}).update(body.extras[bone])
         out['nodes'].append(node)
     out['scenes'][0]['nodes'] = [0, index['root']]
     inverse = np.tile(np.eye(4, dtype=np.float32), (len(body.bones), 1, 1))
@@ -254,12 +256,13 @@ def export(path, body, data, pictures, name):
     if 'KHR_mesh_quantization' not in out['extensionsUsed']:
         out['extensionsUsed'].append('KHR_mesh_quantization')
         out['extensionsRequired'].append('KHR_mesh_quantization')
-    orm = glb.texture(pictures['orm'], 82)
+    thrift = getattr(body, 'thrift', 0)  # small versions may lose a little more
+    orm = glb.texture(pictures['orm'], 82 - thrift)
     out['materials'].append({
         'name': name, 'doubleSided': True,
-        'pbrMetallicRoughness': {'baseColorTexture': glb.texture(pictures['color'], 86), 'metallicRoughnessTexture': orm},
-        'occlusionTexture': orm, 'normalTexture': glb.texture(pictures['normal'], 88),
-        'emissiveTexture': glb.texture(pictures['glow'], 84), 'emissiveFactor': [1, 1, 1],
+        'pbrMetallicRoughness': {'baseColorTexture': glb.texture(pictures['color'], 86 - thrift), 'metallicRoughnessTexture': orm},
+        'occlusionTexture': orm, 'normalTexture': glb.texture(pictures['normal'], 88 - thrift),
+        'emissiveTexture': glb.texture(pictures['glow'], 84 - thrift), 'emissiveFactor': [1, 1, 1],
     })
     glb.save(path)
     print(f'{path.name}: {len(triangles) // 3} triangles, {len(pick)} vertices, {path.stat().st_size / 1024:.0f} KiB')

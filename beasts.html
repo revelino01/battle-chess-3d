@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Knight and rook: Ice and Volcano</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: #05060a; color: #e9ecf4; font: 14px/1.3 system-ui, sans-serif; overflow: hidden; }
+      #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+      #status { position: fixed; inset: 0 0 30%; display: grid; place-items: center; margin: 0; padding: 24px; text-align: center; font-size: 16px; pointer-events: none; text-shadow: 0 1px 6px #000; }
+      #status[hidden], label[hidden] { display: none; }
+      #panel {
+        position: fixed; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+        display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; width: max-content; max-width: min(1080px, calc(100vw - 12px));
+      }
+      fieldset { display: flex; margin: 0; padding: 0; border: 0; min-width: 0; }
+      legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+      button, .choice span, .switch {
+        display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 12px;
+        font: inherit; color: inherit; background: rgb(18 21 30 / 82%); border: 1px solid #3b4254; border-radius: 6px; cursor: pointer; white-space: nowrap;
+      }
+      fieldset > :not(legend):not(:last-child) span, fieldset > button:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-width: 0; }
+      fieldset > :not(legend) + * span, fieldset > button + button { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+      button:hover, .choice:hover span, .switch:hover { background: #262c3b; }
+      .choice { position: relative; }
+      .choice input { position: absolute; opacity: 0; pointer-events: none; }
+      .choice input:disabled + span { opacity: 0.45; cursor: default; }
+      .choice input:checked + span, button[aria-pressed=true] { background: #e9ecf4; border-color: #e9ecf4; color: #14171f; }
+      .choice input:focus-visible + span, button:focus-visible, .switch:focus-within { outline: 2px solid #ffd27a; outline-offset: 2px; }
+      .switch input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: #e9ecf4; }
+      .switch input[type=range] { width: 96px; accent-color: #e9ecf4; }
+      #far { min-width: 1ch; font-variant-numeric: tabular-nums; }
+      @media (max-width: 560px) {
+        #panel { gap: 5px; }
+        button, .choice span, .switch { padding: 0 8px; font-size: 12.5px; min-height: 38px; gap: 5px; }
+        .switch input[type=range] { width: 74px; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view" aria-label="Chess pieces of the Ice and Volcano armies on a stone board"></canvas>
+    <p id="status" role="status">Loading the pieces</p>
+    <form id="panel" onsubmit="return false">
+      <fieldset>
+        <legend>Piece</legend>
+        <label class="choice"><input type="radio" name="piece" value="rook" checked /><span>Rook</span></label>
+        <label class="choice"><input type="radio" name="piece" value="knight" /><span>Knight</span></label>
+      </fieldset>
+      <fieldset>
+        <legend>Army</legend>
+        <label class="choice"><input type="radio" name="army" value="ice" checked /><span>Ice</span></label>
+        <label class="choice"><input type="radio" name="army" value="volcano" /><span>Volcano</span></label>
+      </fieldset>
+      <fieldset>
+        <legend>What it does</legend>
+        <button type="button" data-act="idle" aria-pressed="true">Idle</button>
+        <button type="button" data-act="move" aria-pressed="false">Fly</button>
+        <button type="button" data-act="attack" aria-pressed="false">Attack</button>
+        <button type="button" data-act="death" aria-pressed="false">Death</button>
+      </fieldset>
+      <fieldset>
+        <legend>Target of the attack</legend>
+        <label class="choice"><input type="radio" name="target" value="ice" /><span>Ice pawn</span></label>
+        <label class="choice"><input type="radio" name="target" value="volcano" checked /><span>Volcano pawn</span></label>
+      </fieldset>
+      <label class="switch">Squares <input id="distance" type="range" min="1" max="7" value="3" /><output id="far" for="distance">3</output></label>
+      <fieldset>
+        <legend>Camera</legend>
+        <button type="button" data-shot="film" aria-pressed="false">Film</button>
+        <button type="button" data-shot="free" aria-pressed="true">Orbit</button>
+        <button type="button" data-shot="near" aria-pressed="false">Close-up</button>
+      </fieldset>
+      <fieldset>
+        <legend>Version of the model</legend>
+        <label class="choice"><input type="radio" name="detail" value="full" checked /><span>Detailed</span></label>
+        <label class="choice"><input type="radio" name="detail" value="light" /><span>Light</span></label>
+      </fieldset>
+      <label class="switch"><input id="crowd" type="checkbox" checked /> Pieces between</label>
+      <label class="switch"><input id="slow" type="checkbox" /> Slow</label>
+      <label class="switch"><input id="fast" type="checkbox" /> Fast mode</label>
+      <label class="switch"><input id="sound" type="checkbox" checked /> Sound</label>
+      <label class="switch"><input id="loop" type="checkbox" checked /> Repeat</label>
+    </form>
+    <script type="module" src="/src/beasts/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,71 @@
+import { Color } from 'three';
+
+/**
+ * The baked material, plus the end of a piece: it stiffens to ice or ash and
+ * then falls apart from the edges of a noise. `low` keeps the lower part of the
+ * model, such as the tower, out of it.
+ */
+export function dress(rig, anisotropy, environment, low = -9) {
+  const { material } = rig.mesh;
+  const volcano = rig.army === 'volcano';
+  for (const map of ['map', 'normalMap', 'roughnessMap', 'emissiveMap']) if (material[map]) material[map].anisotropy = anisotropy;
+  material.emissive = new Color(0xffffff);
+  material.emissiveIntensity = volcano ? 1.6 : 0.9;
+  material.envMap = environment;
+  material.envMapIntensity = volcano ? 1.7 : 0.85;
+  material.normalScale.setScalar(1.1);
+  material.aoMapIntensity = 0.85;
+  const uniforms = {
+    uTime: { value: 0 }, uStiff: { value: 0 }, uGone: { value: 0 },
+    uRim: { value: new Color(volcano ? 0xff6a2a : 0x7fbfff).multiplyScalar(volcano ? 0.26 : 0.22) },
+  };
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vOwn;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvOwn = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vOwn;
+        uniform float uTime;
+        uniform float uStiff;
+        uniform float uGone;
+        uniform vec3 uRim;
+        float gStiff;
+        float gEdge;
+        float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float noise3(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        gStiff = 0.0;
+        gEdge = 0.0;
+        if (uStiff > 0.0 && vOwn.y > ${low.toFixed(2)}) {
+          float grain = noise3(vOwn * 9.0) * 0.55 + noise3(vOwn * 31.0) * 0.30 + noise3(vOwn * 90.0) * 0.15;
+          gStiff = smoothstep(grain - 0.12, grain + 0.12, uStiff * 1.25);
+          float left = grain - uGone * 1.15 + 0.10;
+          if (uGone > 0.0 && left < 0.0) discard;
+          gEdge = uGone > 0.0 ? smoothstep(0.09, 0.0, left) : 0.0;
+          float vein = 1.0 - smoothstep(0.0, 0.05, abs(noise3(vOwn * 6.0) - 0.5));
+          ${volcano
+    ? 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.142, 0.138) * (0.5 + grain), gStiff * 0.94);'
+    : 'diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.30, 0.55, 0.78), vec3(0.85, 0.94, 1.0), grain * 0.6 + vein * 0.5), gStiff * 0.90);'}
+        }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, ${volcano ? '0.97' : '0.14'}, gStiff);`)
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= 1.0 - gStiff;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance *= 0.88 + 0.12 * sin(uTime * 2.1 + vOwn.y * 3.0 + vOwn.z * 4.0);
+        totalEmissiveRadiance *= 1.0 - gStiff * ${volcano ? '0.97' : '0.6'};
+        totalEmissiveRadiance += ${volcano ? 'vec3(1.6, 0.36, 0.05)' : 'vec3(0.35, 0.80, 1.25)'} * gEdge;
+        float grazing = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
+        totalEmissiveRadiance += uRim * grazing;`);
+  };
+  material.customProgramCacheKey = () => `beast-${rig.army}-${low}`;
+  material.needsUpdate = true;
+  rig.fate = ({ stiff = 0, gone = 0 } = {}) => {
+    uniforms.uStiff.value = stiff;
+    uniforms.uGone.value = gone;
+    rig.mesh.castShadow = gone < 0.6 || low > 0;
+  };
+  rig.glow = (time) => { uniforms.uTime.value = time; };
+}

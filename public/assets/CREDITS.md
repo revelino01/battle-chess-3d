@@ -4,6 +4,7 @@
 |---|---|---|---|
 | `army.glb` | [KayKit: Adventurers Character Pack 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) | Kay Lousberg, [kaylousberg.com](https://www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `duel/ice.glb`, `duel/volcano.glb` | Body, skeleton and skin weights: [MakeHuman / MPFB 2](https://github.com/makehumancommunity/mpfb2) base mesh, body targets and game engine rig. Everything else: made for this project | MakeHuman community; this project | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) for the MakeHuman data |
+| `beasts/rook-*.glb` | Nothing from outside: towers, dragons, skeletons, textures and movement were made for this project | This project | |
 
 ## The chess pieces (`army.glb`)
 
@@ -29,3 +30,15 @@ To rebuild (Python with `bpy`, `numpy`, `scipy` and `pillow`, and a copy of MPFB
 
     python tools/duel/build.py <mpfb2>/src/mpfb/data ice
     python tools/duel/build.py <mpfb2>/src/mpfb/data volcano
+
+## The rook and the knight (`beasts/`)
+
+The rooks use no outside files. `tools/duel/rook.py` builds the towers and sculpts both dragons
+from their own skeletons, `tools/duel/skins.py` paints them. The designs are our own: the towers
+follow plain castle building and basalt columns, the animals follow the bones of lizards, bats and
+birds of prey. All movement is written in `src/beasts/`; there are no animation clips.
+
+To rebuild (Python with `bpy`, `numpy`, `scipy` and `pillow`); add `light` for the board version:
+
+    python tools/duel/beast.py rook ice
+    python tools/duel/beast.py rook volcano light

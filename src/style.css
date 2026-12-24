@@ -276,10 +276,6 @@ body {
   background: rgba(232, 98, 87, 0.34);
 }
 
-.btn-toggle {
-  grid-column: 1 / -1;
-}
-
 .btn-retry {
   grid-column: 1 / -1;
   background: rgba(232, 98, 87, 0.2);
@@ -411,6 +407,11 @@ body {
 
 .modal-backdrop[hidden] {
   display: none;
+}
+
+.modal-backdrop.is-start-screen {
+  background: rgba(10, 13, 19, 0.36);
+  backdrop-filter: blur(1.5px);
 }
 
 .modal {
@@ -563,6 +564,34 @@ body {
   min-height: 44px;
 }
 
+.modal-actions .btn[hidden] {
+  display: none;
+}
+
+.modal-backdrop.is-start-screen .modal-actions {
+  grid-template-columns: 1fr;
+}
+
+@media (max-width: 420px) {
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .modal-wide {
+    max-height: calc(100dvh - 24px);
+  }
+
+  .choice-btn {
+    padding: 8px 6px;
+    font-size: 0.84rem;
+  }
+}
+
 /* Mobile / narrow portrait layout */
 @media (max-width: 899px) {
   .app {
@@ -659,14 +688,11 @@ body {
 
   .controls .btn {
     flex: 1 1 calc(33.33% - 6px);
-    min-width: 96px;
+    min-width: 88px;
     min-height: 38px;
     padding: 6px 8px;
     font-size: 0.8rem;
-  }
-
-  .btn-toggle {
-    grid-column: auto;
+    white-space: nowrap;
   }
 
   .controls .btn-retry {

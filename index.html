@@ -26,7 +26,7 @@
       <aside class="panel" aria-label="Game controls and moves">
         <header class="panel-header">
           <h1 class="title">Battle Chess 3D</h1>
-          <p id="mode-subtitle" class="subtitle">Local two-player</p>
+          <p id="mode-subtitle" class="subtitle">Vs computer · Medium</p>
         </header>
 
         <section class="status-card" aria-live="polite">
@@ -54,6 +54,15 @@
             <span class="toggle-dot" aria-hidden="true"></span>
             <span>Fast mode</span>
           </button>
+          <button
+            id="btn-sound"
+            class="btn btn-toggle"
+            type="button"
+            aria-pressed="true"
+          >
+            <span class="toggle-dot" aria-hidden="true"></span>
+            <span>Sound</span>
+          </button>
         </section>
 
         <section class="moves-section" aria-label="Move history">
@@ -80,16 +89,16 @@
         <fieldset class="option-group">
           <legend class="option-label">Mode</legend>
           <div class="segmented-row" role="group" aria-label="Game mode">
-            <button class="choice-btn" type="button" data-mode="two-player" aria-pressed="true">
+            <button class="choice-btn" type="button" data-mode="two-player" aria-pressed="false">
               Two players
             </button>
-            <button class="choice-btn" type="button" data-mode="computer" aria-pressed="false">
+            <button class="choice-btn" type="button" data-mode="computer" aria-pressed="true">
               Vs computer
             </button>
           </div>
         </fieldset>
 
-        <div id="computer-options" class="computer-options" hidden>
+        <div id="computer-options" class="computer-options">
           <fieldset class="option-group">
             <legend class="option-label">Level</legend>
             <div class="segmented-row segmented-3" role="group" aria-label="Computer level">

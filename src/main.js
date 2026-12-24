@@ -2,11 +2,16 @@ import { createGame } from './core/game.js';
 import { createBoardView } from './core/boardView.js';
 import { createUI } from './core/ui.js';
 import { createAIClient } from './core/ai/client.js';
+import { loadGameChoice, saveGameChoice } from './core/settings.js';
+import { createSound } from './core/sound.js';
 import { createFightDirector } from './fights/index.js';
 
 const canvas = document.getElementById('board-canvas');
 const game = createGame();
 const aiClient = createAIClient();
+const sound = createSound();
+
+const savedChoice = loadGameChoice();
 
 let selectedSquare = null;
 let selectedMoves = [];
@@ -15,9 +20,9 @@ let fightActive = false;
 let fastMode = false;
 let loading = true;
 
-let gameMode = 'two-player';
-let computerLevel = 'medium';
-let playerSideChoice = 'w';
+let gameMode = savedChoice.mode;
+let computerLevel = savedChoice.level;
+let playerSideChoice = savedChoice.side;
 let playerColor = 'w';
 let computerColor = null;
 let aiThinking = false;
@@ -34,6 +39,7 @@ const director = createFightDirector({
   scene: boardView.scene,
   camera: boardView.camera,
   renderer: boardView.renderer,
+  sound,
 });
 boardView.setDirector(director);
 boardView.setOnFrame((dt) => {
@@ -50,6 +56,7 @@ const ui = createUI({
   onFlipBoard: handleFlipBoard,
   onSkipFight: handleSkipFight,
   onToggleFastMode: handleToggleFastMode,
+  onToggleSound: handleToggleSound,
   onRetryAI: handleRetryAI,
 });
 
@@ -105,6 +112,7 @@ function syncUI() {
     fightActive,
     canUndo: canPlayerUndo(history),
     fastMode,
+    soundMuted: sound.isMuted(),
     loading,
     aiThinking,
     aiError,
@@ -230,6 +238,7 @@ async function executeMove(moveInput) {
   } else {
     try {
       await boardView.animateNonCaptureMove(move, { fastMode });
+      sound.play('move');
     } catch (err) {
       console.error('Move animation failed:', err);
       boardView.syncFromBoard(game.board());
@@ -239,6 +248,14 @@ async function executeMove(moveInput) {
   animating = false;
   boardView.setInputLocked(false);
   syncAll();
+
+  const nextStatus = game.status();
+  if (nextStatus.isGameOver) {
+    sound.play('end');
+  } else if (nextStatus.isCheck) {
+    sound.play('check');
+  }
+
   maybeStartComputerMove();
 }
 
@@ -291,6 +308,7 @@ async function handleSquareClick(clicked, groundSquare) {
   ) {
     selectedSquare = square;
     selectedMoves = game.legalMoves(square);
+    sound.play('select');
     refreshHighlights();
   } else if (selectedSquare) {
     clearSelection();
@@ -298,7 +316,7 @@ async function handleSquareClick(clicked, groundSquare) {
   }
 }
 
-async function handleNewGame() {
+async function openNewGameDialog({ isStartScreen = false } = {}) {
   if (animating || loading || newGameDialogOpen) return;
 
   ui.cancelPromotion();
@@ -311,6 +329,7 @@ async function handleNewGame() {
     mode: gameMode,
     level: computerLevel,
     side: playerSideChoice,
+    isStartScreen,
   });
   newGameDialogOpen = false;
 
@@ -323,6 +342,7 @@ async function handleNewGame() {
     return;
   }
 
+  saveGameChoice(choice);
   cancelAISearch();
   aiError = null;
   clearSelection();
@@ -346,10 +366,16 @@ async function handleNewGame() {
     boardView.setFlipped(false);
   }
 
-  game.reset();
-  boardView.syncFromBoard(game.board());
+  if (!isStartScreen || game.history().length > 0) {
+    game.reset();
+    boardView.syncFromBoard(game.board());
+  }
   syncAll();
   maybeStartComputerMove();
+}
+
+function handleNewGame() {
+  return openNewGameDialog({ isStartScreen: false });
 }
 
 function handleUndo() {
@@ -409,6 +435,11 @@ function handleToggleFastMode() {
   syncUI();
 }
 
+function handleToggleSound() {
+  sound.setMuted(!sound.isMuted());
+  syncUI();
+}
+
 window.addEventListener('beforeunload', () => {
   aiClient.dispose();
 });
@@ -431,6 +462,7 @@ async function init() {
   loading = false;
   boardView.syncFromBoard(game.board());
   syncAll();
+  await openNewGameDialog({ isStartScreen: true });
 }
 
 init();

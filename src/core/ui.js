@@ -113,6 +113,7 @@ export function createUI({
   onFlipBoard,
   onSkipFight,
   onToggleFastMode,
+  onToggleSound,
   onRetryAI,
 }) {
   const loadingBanner = document.getElementById('loading-banner');
@@ -132,11 +133,13 @@ export function createUI({
   const btnSkip = document.getElementById('btn-skip');
   const btnRetry = document.getElementById('btn-retry');
   const btnFast = document.getElementById('btn-fast');
+  const btnSound = document.getElementById('btn-sound');
 
   const moveCount = document.getElementById('move-count');
   const moveList = document.getElementById('move-list');
 
   const newGameModal = document.getElementById('new-game-modal');
+  const newGameTitle = document.getElementById('new-game-title');
   const computerOptions = document.getElementById('computer-options');
   const btnNewGameStart = document.getElementById('btn-new-game-start');
   const btnNewGameCancel = document.getElementById('btn-new-game-cancel');
@@ -155,10 +158,12 @@ export function createUI({
   btnSkip.addEventListener('click', onSkipFight);
   btnRetry.addEventListener('click', onRetryAI);
   btnFast.addEventListener('click', onToggleFastMode);
+  btnSound?.addEventListener('click', onToggleSound);
 
   let pendingPromoResolve = null;
   let pendingNewGameResolve = null;
-  let draftMode = 'two-player';
+  let newGameAllowDismiss = true;
+  let draftMode = 'computer';
   let draftLevel = 'medium';
   let draftSide = 'w';
 
@@ -179,7 +184,11 @@ export function createUI({
     if (!pendingNewGameResolve) return;
     const resolve = pendingNewGameResolve;
     pendingNewGameResolve = null;
+    newGameAllowDismiss = true;
     newGameModal.hidden = true;
+    newGameModal.classList.remove('is-start-screen');
+    newGameTitle.textContent = 'New game';
+    btnNewGameCancel.hidden = false;
     resolve(choice);
   }
 
@@ -208,20 +217,33 @@ export function createUI({
       side: draftSide,
     });
   });
-  btnNewGameCancel.addEventListener('click', () => closeNewGame(null));
+  btnNewGameCancel.addEventListener('click', () => {
+    if (newGameAllowDismiss) {
+      closeNewGame(null);
+    }
+  });
   newGameModal.addEventListener('click', (event) => {
-    if (event.target === newGameModal) {
+    if (newGameAllowDismiss && event.target === newGameModal) {
       closeNewGame(null);
     }
   });
 
-  function chooseNewGame({ mode = 'two-player', level = 'medium', side = 'w' } = {}) {
+  function chooseNewGame({
+    mode = 'computer',
+    level = 'medium',
+    side = 'w',
+    isStartScreen = false,
+  } = {}) {
     if (pendingNewGameResolve) {
       closeNewGame(null);
     }
-    draftMode = mode === 'computer' ? 'computer' : 'two-player';
+    draftMode = mode === 'two-player' ? 'two-player' : 'computer';
     draftLevel = LEVEL_LABELS[level] ? level : 'medium';
     draftSide = side === 'b' || side === 'random' ? side : 'w';
+    newGameAllowDismiss = !isStartScreen;
+    newGameTitle.textContent = isStartScreen ? 'Battle Chess 3D' : 'New game';
+    btnNewGameCancel.hidden = isStartScreen;
+    newGameModal.classList.toggle('is-start-screen', isStartScreen);
     syncNewGameDialog();
     newGameModal.hidden = false;
     btnNewGameStart.focus();
@@ -249,13 +271,38 @@ export function createUI({
       closePromotion(null);
     }
   });
+  function trapFocus(container, event) {
+    const focusable = [
+      ...container.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+    ].filter((el) => !el.closest('[hidden]'));
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || !container.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !container.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       if (pendingNewGameResolve) {
-        closeNewGame(null);
+        if (newGameAllowDismiss) {
+          closeNewGame(null);
+        } else {
+          event.preventDefault();
+        }
       } else if (pendingPromoResolve) {
         closePromotion(null);
       }
+    } else if (event.key === 'Tab' && pendingNewGameResolve) {
+      trapFocus(newGameModal, event);
     }
   });
 
@@ -368,6 +415,7 @@ export function createUI({
     fightActive,
     canUndo,
     fastMode,
+    soundMuted = false,
     loading,
     aiError = null,
   }) {
@@ -378,6 +426,7 @@ export function createUI({
     btnRetry.hidden = !aiError;
     btnRetry.disabled = animating || loading;
     btnFast.setAttribute('aria-pressed', String(Boolean(fastMode)));
+    btnSound?.setAttribute('aria-pressed', String(!soundMuted));
   }
 
   return {

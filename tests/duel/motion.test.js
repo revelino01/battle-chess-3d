@@ -28,6 +28,20 @@ describe('tracks', () => {
     expect(footAt([0, 0, 0], steps, 1.5)).toMatchObject({ z: 1, lift: 0, moving: false });
   });
 
+  it('a walking step lifts the heel first and lands on it', () => {
+    const steps = [{ from: 1, to: 1.5, at: [0, 1, 0], walk: 1 }];
+    expect(footAt([0, 0, 0], steps, 0.95)).toMatchObject({ z: 0, lift: 0, moving: false });
+    expect(footAt([0, 0, 0], steps, 0.95).pitch).toBeGreaterThan(0.2);
+    expect(footAt([0, 0, 0], steps, 1.43).pitch).toBeLessThan(-0.1);
+    let last = footAt([0, 0, 0], steps, 0);
+    for (let t = 0; t < 2; t += 1 / 240) {
+      const now = footAt([0, 0, 0], steps, t);
+      for (const c of ['z', 'lift', 'pitch']) expect(Math.abs(now[c] - last[c]), `${c} at ${t.toFixed(3)}`).toBeLessThan(0.05);
+      last = now;
+    }
+    expect(last).toMatchObject({ z: 1, lift: 0, pitch: 0, moving: false });
+  });
+
   it('pulses around a moment', () => {
     expect(pulse(1, 1, 0.1, 0.2, 0.1)).toBe(1);
     expect(pulse(0.5, 1, 0.1, 0.2, 0.1)).toBe(0);

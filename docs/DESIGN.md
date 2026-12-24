@@ -28,6 +28,7 @@ Not in this version: online play, accounts, the other fights.
 | Area | Owner |
 |---|---|
 | `src/core/**`, `src/main.js`, `index.html`, `src/style.css`, `tests/core/**` | core |
+| `src/core/sound.js`, `public/sounds/**` | core |
 | `src/fights/**`, `public/assets/**`, `fight-demo.html`, `tools/**`, `tests/fights/**` | fights |
 | `docs/DESIGN.md`, `package.json`, `vite.config.js` | shared: change only when necessary |
 
@@ -38,7 +39,7 @@ Not in this version: online play, accounts, the other fights.
 - Piece origin is at the centre of its base. Pieces fit in 0.8 x 0.8, at most 1.6 tall.
 
 ## Contract
-`src/fights/index.js` exports `createFightDirector({ scene, camera, renderer })`,
+`src/fights/index.js` exports `createFightDirector({ scene, camera, renderer, sound })`,
 which returns:
 
     load(): Promise<void>
@@ -70,3 +71,18 @@ Rules:
   promotion. Core does this even if the promise rejects, so a broken fight never
   breaks the game.
 - `skip` makes the current `playCapture` resolve promptly. It is safe when idle.
+
+## Sound
+`src/core/sound.js` exports `createSound()`, which returns:
+
+    play(name, { volume = 1, rate = 1 } = {}): void
+    setMuted(muted): void
+    isMuted(): boolean
+
+- `play` never throws, and does nothing when muted, before the first user gesture,
+  or for an unknown name. Repeated plays vary slightly so they do not sound mechanical.
+- Fights may use: `step`, `swing`, `clash` (metal on metal or shield), `hit` (blade lands),
+  `heavy` (hammer or axe smash), `magic` (spell cast), `blast` (spell lands), `fall` (body drops).
+- Core uses: `move`, `select`, `check`, `end`.
+- `sound` is optional for the director; it must work without one.
+- Sound files need a license that allows redistribution. Credits go in `public/sounds/CREDITS.md`.

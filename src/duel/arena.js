@@ -168,7 +168,7 @@ export function surroundings(renderer, warm) {
   panel(warm ? 0xffe2c4 : 0xe6f0ff, 4.2, [3, 6], [2, 9, 9]);
   panel(0xc4dcff, warm ? 0.8 : 2.0, [2, 9], [-9, 4, 5]);
   panel(0x6fb0ff, warm ? 1.6 : 5.0, [1.8, 10], [-9, 4, -7]);
-  panel(0xff7a35, warm ? 3.6 : 0.35, [1.8, 10], [9, 4, -7]);
+  panel(warm ? 0xff7a35 : 0x9cc4ff, warm ? 1.7 : 0.9, [1.8, 10], [9, 4, -7]);
   panel(warm ? 0xffb27a : 0xbcd2f0, warm ? 1.3 : 1.5, [2, 8], [10, 3, 4]);
   const maker = new PMREMGenerator(renderer);
   const target = maker.fromScene(room, 0.025);
@@ -338,7 +338,7 @@ export class Arena {
   /** Both colours of light for the duel; mostly their own when one pawn is on show. */
   mood(army) {
     this.heat = army === 'ice' ? 0.12 : 1;
-    this.warm.intensity = { ice: 0.25, volcano: 0.9 }[army] ?? 1.2;
+    this.warm.intensity = { ice: 0.12, volcano: 0.6 }[army] ?? 1.2;
     this.cold.intensity = { ice: 2.6, volcano: 1.1 }[army] ?? 2.3;
     this.key.intensity = army ? 2.7 : 2.2;
   }

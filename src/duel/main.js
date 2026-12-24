@@ -160,7 +160,8 @@ class Page {
       if (!passed(contact.t)) continue;
       const attacker = duel[contact.by];
       const defender = contact.by === 'victor' ? duel.fallen : duel.victor;
-      const at = duel.target(contact, defender);
+      // Two shields meet halfway between their handles.
+      const at = contact.with === 'shield' ? defender.shieldPoint(...contact.spot, 0.135) : duel.target(contact, defender);
       if (contact.final) {
         const normal = attacker.chest().sub(defender.chest()).setY(0.25).normalize();
         effects.finish(attacker.army, at, normal);
@@ -170,7 +171,8 @@ class Page {
         sound.play(attacker.army === 'ice' ? 'magic' : 'blast', { volume: 0.5, rate: attacker.army === 'ice' ? 0.9 : 0.7 });
         view.shake = 0.030;
       } else {
-        effects.clash(at, defender.shieldNormal(), contact.power);
+        // Between two shields the sparks can only escape round the edges.
+        effects.clash(at, contact.with === 'shield' ? new Vector3(0, 0.8, 0.7) : defender.shieldNormal(), contact.power);
         sound.play(contact.with === 'shield' ? 'heavy' : 'clash', { volume: 0.7 + contact.power * 0.3 });
         view.shake = 0.013 * contact.power;
       }

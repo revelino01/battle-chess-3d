@@ -5,12 +5,12 @@ Chess on a 3D board where each capture plays a short fight. Chess rules decide
 the winner; the fight is only a show. Public, free static site (Cloudflare Pages).
 
 ## First version
-- Two players on one screen, full chess rules.
+- Two players on one screen, or one player against the computer. Full chess rules.
 - One finished fight: pawn takes pawn, a sword duel the attacker wins.
 - Every other capture uses a simple generic fallback.
 - Fights can be skipped, and a fast mode shortens them.
 
-Not in this version: computer opponent, online play, accounts, the other fights.
+Not in this version: online play, accounts, the other fights.
 
 ## Approaches considered
 - **Three.js (picked):** light, loads fast, enough for pre-made clips.

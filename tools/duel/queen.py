@@ -48,6 +48,25 @@ def leaf(o, name, material, middle, half, top, long, *, lift=0.040, flare=0.045,
     return part
 
 
+def over_back(a, height):
+    """Room for the shirt over the shoulder blades."""
+    return 0.012 * ramp(-np.cos(a), -0.25, 0.35) * ramp(height, 1.30, 1.42)
+
+
+def low_waist(o):
+    """No cloth under the plates of the waist and flanks, where a bend would push it through."""
+    arm = arm_hole(o, 0.080)
+    for part in o.parts:
+        if part.name == 'trousers':
+            hidden = part.verts[:, 1] > 1.085
+        elif part.name == 'sleeves':
+            hidden = (part.verts[:, 1] < 1.36) & (arm(part.verts) > 0) & (np.abs(part.verts[:, 0]) < 0.22)
+        else:
+            continue
+        part.faces = [f for f in part.faces if not hidden[list(f)].any()]
+        part.compact()
+
+
 # ---------- Ice ----------
 
 def build_ice(body):
@@ -55,6 +74,7 @@ def build_ice(body):
     main_hand(o)
     off_hand(o)
     o.undersuit(ice.CLOTH, LEATHER)
+    low_waist(o)
     o.face()
     ice_chest(o)
     ice_waist(o)
@@ -73,7 +93,7 @@ def ice_chest(o):
         height = t * 0.67 + 0.95
         front = np.clip(np.cos(angle), 0, 1)
         flutes = 0.0045 * np.abs(np.sin(angle * 7)) * ramp(height, 1.16, 1.30) * ramp(height, 1.50, 1.42)
-        return 0.015 + 0.010 * bell(height, 1.37, 0.10) * front ** 1.2 + 0.010 * np.exp(-np.abs(wrap(angle)) / 0.14) + flutes
+        return 0.015 + 0.010 * bell(height, 1.37, 0.10) * front ** 1.2 + 0.010 * np.exp(-np.abs(wrap(angle)) / 0.14) + flutes + over_back(angle, height)
 
     holes = arm_hole(o, 0.080)
     plate = o.plate('breastplate', STEEL, o.torso, (-180, 180), (y(1.125), y(1.555)), shape, 42, 13, bone=lambda p: {'spine_03': ramp(p[:, 1], 1.16, 1.24), 'spine_02': 1 - ramp(p[:, 1], 1.16, 1.24)}, ornament='ice-queen-chest', density=1.3)
@@ -112,7 +132,7 @@ def ice_chest(o):
 def ice_waist(o):
     y = o.y
     for k, (low, high, bone) in enumerate(((1.085, 1.205, 'spine_01'), (1.035, 1.105, 'pelvis'))):
-        lame = o.plate('lame', STEEL, o.torso, (-180, 180), (y(low), y(high)), lambda a, t, k=k, low=low: 0.009 + 0.006 * k + 0.012 * ramp(t * 0.67 + 0.95, low + 0.03, low), 30, 2, bone=bone)
+        lame = o.plate('lame', STEEL, o.torso, (-180, 180), (y(low), y(high)), lambda a, t, k=k, low=low: 0.009 + 0.006 * k + 0.010 * ramp(-np.cos(a), -0.4, 0.3) + 0.012 * ramp(t * 0.67 + 0.95, low + 0.03, low), 30, 2, bone=bone)
         lame.clip(lambda p, low=low: p.verts[:, 1] - low - 0.012 + 0.018 * np.exp(-np.abs(wrap(p.param[:, 0] * TAU - np.pi)) / 0.4))
         edged(o, lame, rim=0.004, width=0.004, height=0.002, only=lambda q, low=low: q[1] < low + 0.03)
 
@@ -217,6 +237,7 @@ def build_volcano(body):
     main_hand(o)
     off_hand(o)
     o.undersuit(DARK, LEATHER)
+    low_waist(o)
     o.face()
     volcano_chest(o)
     volcano_waist(o)
@@ -233,7 +254,7 @@ def volcano_chest(o):
 
     def shape(a, t):
         height = t * 0.67 + 0.95
-        return 0.014 + 0.010 * bell(height, 1.37, 0.10) * np.clip(np.cos(a), 0, 1) ** 1.2 + 0.006 * np.exp(-np.abs(wrap(a)) / 0.2)
+        return 0.014 + 0.010 * bell(height, 1.37, 0.10) * np.clip(np.cos(a), 0, 1) ** 1.2 + 0.006 * np.exp(-np.abs(wrap(a)) / 0.2) + over_back(a, height)
 
     holes = arm_hole(o, 0.080)
     plate = o.plate('breastplate', IRON, o.torso, (-180, 180), (y(1.115), y(1.550)), shape, 42, 12, bone=lambda p: {'spine_03': ramp(p[:, 1], 1.16, 1.24), 'spine_02': 1 - ramp(p[:, 1], 1.16, 1.24)}, ornament='volcano-queen-chest', density=1.3)
@@ -249,7 +270,7 @@ def volcano_chest(o):
         a, t = mix(-np.pi, np.pi, u), mix(y(1.135), y(1.545), v)
         return o.torso.point(a, t, shape(a, t) + 0.006)
     glow = o.plate('chest-glow', LAVA, o.torso, (-180, 180), (y(1.135), y(1.545)), lambda a, t: shape(a, t) + 0.005, 30, 9, bone='spine_03')
-    glow.clip(lambda p: np.minimum(np.minimum(holes(p.verts) - 0.010, neck_hole(p.verts, 0.100, 0.078) - 0.006), across(p.verts) - 0.030))
+    glow.clip(lambda p: np.minimum(np.minimum(holes(p.verts) - 0.016, neck_hole(p.verts, 0.100, 0.078) - 0.034), across(p.verts) - 0.030))
     o.add(glow)
 
     def keep(p, u, v):
@@ -269,7 +290,7 @@ def volcano_chest(o):
 
 def volcano_waist(o):
     y = o.y
-    lame = o.plate('lame', IRON, o.torso, (-180, 180), (y(1.035), y(1.200)), lambda a, t: 0.008 + 0.016 * ramp(t * 0.67 + 0.95, 1.10, 1.035), 30, 4, bone='spine_01')
+    lame = o.plate('lame', IRON, o.torso, (-180, 180), (y(1.035), y(1.200)), lambda a, t: 0.008 + 0.010 * ramp(-np.cos(a), -0.4, 0.3) + 0.016 * ramp(t * 0.67 + 0.95, 1.10, 1.035), 30, 4, bone='spine_01')
     lame.clip(lambda p: p.verts[:, 1] - 1.035 - 0.030 * zigzag(p.param[:, 0], 240, 11))
     edged(o, lame, rim=0.005, trim=None)
 

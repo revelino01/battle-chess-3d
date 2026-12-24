@@ -16,7 +16,7 @@ import { Clock, clamp01 } from '../duel/tracks.js';
 import { ACTS } from './acts.js';
 import { Effects } from './effects.js';
 import { Field } from './field.js';
-import { dress } from './look.js';
+import { dress, fading } from './look.js';
 import { SQUARE } from './rig.js';
 import { View } from './view.js';
 
@@ -100,6 +100,7 @@ class Page {
     if (!this.pawns[army]) {
       const pawn = new Pawn(army, await this.model(`duel/${army}`));
       dressPawn(pawn, this.sharp, this.look(army));
+      fading(pawn);
       pawn.group.scale.setScalar(1 / SQUARE);
       this.pawns[army] = pawn;
     }
@@ -186,6 +187,7 @@ class Page {
     this.seenAtStart = this.seen;
     effects.clear();
     rig.fate();
+    this.pawnNow.fade(0);
     this.clock = new Clock($('slow').checked ? [{ from: -1, to: 99, rate: 0.3 }] : []);
     this.time = 0;
     this.calm = 0;
@@ -213,7 +215,7 @@ class Page {
     });
     this.field.mood(attack ? null : choice.army);
     if (attack) {
-      this.plan = kind.plan(rig, 0, choice.distance, { fast: $('fast').checked });
+      this.plan = kind.plan(rig, 0, choice.distance, { fast: $('fast').checked, room: (7.4 - first - choice.distance) * SQUARE, side: -side });
       this.clock = $('slow').checked ? new Clock([{ from: -1, to: 99, rate: 0.3 }, ...this.plan.slow.map((s) => ({ ...s, rate: 0.12 }))]) : this.plan.clock();
       this.field.focus((this.home.x + this.goal.x) / 2, ROW, Math.max(3.2, choice.distance / 2 + 2.0));
       this.#aim();
@@ -256,7 +258,7 @@ class Page {
     if (this.shot !== 'film' && rig) {
       const near = this.shot === 'near';
       const target = near ? rig.world(kind.face(rig)) : this.act === 'attack' ? this.home.clone().lerp(this.goal, 0.5).setY(0.9) : this.home.clone().setY((kind.middle + (this.act === 'move' ? kind.air ?? 0 : 0)) / SQUARE);
-      const size = near ? 0.52 : this.act === 'attack' ? Math.max(3.4, this.choice.distance * 0.9 + 1.4) : kind.size * (this.act === 'move' && kind.air ? 1.75 : 1) / SQUARE;
+      const size = near ? 0.52 : this.act === 'attack' ? Math.max(3.4, this.choice.distance * 0.9 + 1.4) : kind.size * (this.act === 'move' ? kind.roam ?? 1 : 1) / SQUARE;
       const { position } = this.view.portrait(target, size, rig.group.rotation.y, (this.choice.army === 'ice' ? -1 : 1) * (near ? 0.75 : 0.62));
       this.controls.target.copy(target);
       this.camera.position.copy(position);

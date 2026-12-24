@@ -69,3 +69,29 @@ export function dress(rig, anisotropy, environment, low = -9) {
   };
   rig.glow = (time) => { uniforms.uTime.value = time; };
 }
+
+/** Lets a pawn that was hit fall apart into the air. */
+export function fading(pawn) {
+  const { material } = pawn.mesh;
+  const gone = { value: 0 };
+  const before = material.onBeforeCompile;
+  material.onBeforeCompile = (shader) => {
+    before(shader);
+    shader.uniforms.uGone = gone;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('uniform float uTime;', 'uniform float uTime;\nuniform float uGone;\nfloat gRim = 0.0;')
+      .replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
+        if (uGone > 0.0) {
+          float left = noise3(vOwn * 13.0) * 0.6 + noise3(vOwn * 47.0) * 0.4 - uGone * 1.1 + 0.05;
+          if (left < 0.0) discard;
+          gRim = smoothstep(0.08, 0.0, left);
+        }`)
+      .replace('float grazing', `totalEmissiveRadiance += ${pawn.army === 'volcano' ? 'vec3(1.5, 0.34, 0.05)' : 'vec3(0.35, 0.80, 1.25)'} * gRim;\n        float grazing`);
+  };
+  material.customProgramCacheKey = () => `beast-pawn-${pawn.army}`;
+  material.needsUpdate = true;
+  pawn.fade = (k) => {
+    gone.value = k;
+    pawn.mesh.castShadow = k < 0.6;
+  };
+}

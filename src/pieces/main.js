@@ -25,7 +25,7 @@ class Page {
     renderer.info.autoReset = false; // count all the passes of one frame
     this.scene = scene;
     this.controls = new OrbitControls(this.camera, canvas);
-    Object.assign(this.controls, { enableDamping: true, minDistance: 0.7, maxDistance: 14, maxPolarAngle: 1.62 });
+    Object.assign(this.controls, { enableDamping: true, minDistance: 0.7, maxDistance: 20, maxPolarAngle: 1.62 });
     this.arena = new Arena(scene, renderer, this.picture.level);
     this.effects = new Effects(scene, this.picture.level);
     this.sound = createSound();
@@ -113,6 +113,9 @@ class Page {
     }
     this.library.tidy(new Set(models.map((m) => m.mesh)));
     this.arena.mood(view === 'piece' ? army : null);
+    // Small and far away, dark armour needs more light to be told apart.
+    this.picture.renderer.toneMappingExposure = { piece: 1.05, lineup: 1.25, board: 1.45 }[view];
+    this.scene.fog.density = view === 'piece' ? 0.040 : 0.012; // these views stand far back
     this.stay = same && this.view === view;
     this.view = view;
     for (const item of document.querySelectorAll('[data-for]')) item.hidden = !item.dataset.for.split(' ').includes(view);
@@ -131,7 +134,7 @@ class Page {
       // Side by side; a phone held upright gets one army behind the other.
       const place = tall ? rank - (RANKS.length - 1) / 2 : army === 0 ? rank - RANKS.length : rank + 1;
       const x = tall ? place * step : (place + (army === 0 ? 0.5 : -0.5)) * 1.0;
-      actor.home = tall ? { x: x * (army ? 1 : 0.86), z: army ? -1.4 : 1.1, yaw: 0 } : { x: army ? x : -(RANKS.length - rank - 0.5), z: -0.10 * x * x + 0.9, yaw: -x * 0.09 };
+      actor.home = tall ? { x: x * (army ? 1 : 0.86), z: army ? -1.7 : 1.1, yaw: 0 } : { x: army ? x : -(RANKS.length - rank - 0.5), z: -0.10 * x * x + 0.9, yaw: -x * 0.09 };
       actor.offset = i * 1.37;
       actor.reset();
     });
@@ -159,10 +162,10 @@ class Page {
       const flat = this.closeUp;
       target = new Vector3(0, 0.25, narrow && !flat ? 0.2 : 0);
       way = flat ? new Vector3(0, 1, 0.001) : new Vector3(0.0, narrow ? 1.02 : 0.62, 1);
-      far = fit(narrow && !flat ? 6.5 : 5.9, flat ? (narrow ? 8 : 6.9) : 4.4) + (flat ? 0.6 : narrow ? 1.7 : 1.4);
+      far = fit(narrow && !flat ? 5.4 : narrow ? 5.6 : 5.9, flat ? (narrow ? 8 : 6.9) : 4.4) + (flat ? 0.6 : narrow ? 1.7 : 1.4);
     } else if (this.view === 'lineup') {
       target = new Vector3(0, narrow ? 1.0 : 1.12, 0);
-      way = new Vector3(0, narrow ? 0.34 : 0.07, 1);
+      way = new Vector3(0, narrow ? 0.50 : 0.07, 1);
       far = narrow ? fit(RANKS.length * 1.22, 4) + 1.3 : fit(RANKS.length * 2 * 1.08 + 0.4, 3.6) + 0.6;
     } else {
       const [actor] = this.actors;

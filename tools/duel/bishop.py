@@ -295,7 +295,10 @@ def torso_skin(o, p):
     """Moves with the trunk only, so that lifted arms do not pull it."""
     names = ['spine_01', 'spine_02', 'spine_03']
     w = o.near(p, names)
-    return {n: w[:, o.body.bones.index(n)] for n in names}
+    skin = {n: w[:, o.body.bones.index(n)] for n in names}
+    # By the collar bones no part of the trunk may be near; such a point belongs to the chest.
+    skin['spine_03'] = skin['spine_03'] + (1 - sum(skin.values()))
+    return skin
 
 
 def volcano_shelves(o):

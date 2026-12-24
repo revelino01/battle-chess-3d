@@ -33,6 +33,16 @@ describe.each(ALL)('the files of the %s %s', (army, rank) => {
   });
 });
 
+// A vertex that follows no bone of the body stays on the floor and pulls out a long spike.
+it.each(ALL.flatMap(([army, rank]) => [[army, rank, 'detailed'], [army, rank, 'light']]))('%s %s, %s: all of it follows the body', async (army, rank, model) => {
+  const { mesh } = (await load(army, rank, model === 'light')).body;
+  const { skinIndex, skinWeight } = mesh.geometry.attributes;
+  const root = mesh.skeleton.bones.findIndex((bone) => bone.name === 'root');
+  let lost = 0;
+  for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) if (skinIndex.getComponent(i, k) === root && skinWeight.getComponent(i, k) > 0.01) lost++;
+  expect(lost).toBe(0);
+});
+
 describe.each(ALL)('the %s %s in motion', (army, rank) => {
   let actor;
   beforeAll(async () => { actor = await load(army, rank); });

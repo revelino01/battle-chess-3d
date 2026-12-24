@@ -79,6 +79,11 @@ const HEAP = {
   sword: [-0.56, 0.095, 0.10], blade: [-0.25, 0.055, 0.97], edge: [0.97, 0, 0.25],
   hands: [1, 0.27, 0.075, 0.36, -0.24, 0.075, 0.40], open: [0.8, 0.8],
 };
+const FLAT = {
+  ...HEAP, legs: [1, 0.16, 0.09, -0.80, -0.13, 0.09, -0.74],
+  hips: [0.01, 0.185, 0.06], hipsTurn: [82, 6, 3], chest: [88, 8, 4], head: [86, 14, 10],
+  hands: [1, 0.40, 0.065, 0.72, -0.36, 0.065, 0.84], open: [0.9, 0.9],
+};
 const death = new Clip({
   keys: [
     pose(0, VIGIL),
@@ -94,14 +99,18 @@ const death = new Clip({
     pose(2.02, VIGIL, { ...HEAP, hips: [0.0, 0.42, -0.14], hipsTurn: [16, 4, 3], chest: [40, 6, 4], head: [38, 6, 8], sword: [-0.52, 0.36, 0.26], blade: [-0.24, 0.30, 0.92], hands: [1, 0.29, 0.30, 0.32, -0.27, 0.30, 0.36] }),
     pose(2.24, HEAP, { chest: [62, 9, 5], head: [56, 10, 9], hips: [0.0, 0.39, -0.15], sword: [-0.56, 0.095, 0.12], blade: [-0.25, 0.055, 0.97], hands: [1, 0.27, 0.10, 0.36, -0.24, 0.10, 0.40] }, true),
     pose(2.70, HEAP),
-    pose(3.20, HEAP, { chest: [80, 11, 7], head: [76, 14, 13], hips: [0.0, 0.355, -0.16] }, true),
-    pose(3.60, HEAP, { chest: [80, 11, 7], head: [76, 14, 13], hips: [0.0, 0.355, -0.16] }),
+    // For a moment he holds himself up; then the arms give way and he lies down on his face.
+    pose(3.06, HEAP, { chest: [70, 10, 7], head: [60, 12, 12], hips: [0.0, 0.365, -0.13] }),
+    pose(3.44, FLAT, { hips: [0.01, 0.200, 0.06], hipsTurn: [74, 6, 3], chest: [87, 8, 4], head: [84, 10, 8] }, true),
+    pose(3.60, FLAT, { head: [80, 12, 9] }),
+    pose(3.90, FLAT, {}, true),
+    pose(4.30, FLAT),
   ],
   feet: {
     left: { start: FEET.left, steps: [] },
     right: { start: FEET.right, steps: [{ from: 0.10, to: 0.36, at: [-0.15, -0.18, -0.36], lift: 0.04 }] },
   },
-  events: [{ t: 0.05, type: 'hurt' }, { t: 1.62, type: 'kneel' }, { t: 2.24, type: 'fall' }, { t: 3.2, type: 'still' }],
+  events: [{ t: 0.05, type: 'hurt' }, { t: 1.62, type: 'kneel' }, { t: 2.24, type: 'fall' }, { t: 3.44, type: 'fall' }, { t: 3.9, type: 'still' }],
   alive: (t) => 1 - Math.min(1, Math.max(0, (t - 1.4) / 1.0)),
 });
 

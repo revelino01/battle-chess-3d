@@ -227,7 +227,7 @@ describe('clean state', () => {
     const before = snapshot();
     const done = director.playCapture(capture(attacker, victim));
     for (let i = 0; i < 30; i++) director.update(1 / 60);
-    const broken = vi.spyOn(camera.position, 'lerpVectors').mockImplementation(() => { throw new Error('broken'); });
+    const broken = vi.spyOn(camera.position, 'set').mockImplementation(() => { throw new Error('broken'); });
     director.update(1 / 60);
     await expect(done).rejects.toThrow('broken');
     broken.mockRestore();

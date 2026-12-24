@@ -7,6 +7,7 @@
 The license was checked in the pack's own `LICENSE.txt`: "Creative Commons Zero, CC0 ...
 free to use in personal, educational and commercial projects". Credit is not required.
 
-Used from the pack: body parts, weapons, shields, the skeleton and 18 animation clips.
+Used from the pack: body parts, weapons, shields, the skeleton and 32 animation clips
+(the dodge clips without the distance they travel, which the fights add themselves).
 Made for this project: the crowns, mitre, tower helm, horse head and gown, and the
 colours of both sides. `tools/build-army.mjs` rebuilds the file from the pack.

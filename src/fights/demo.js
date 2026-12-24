@@ -48,7 +48,10 @@ frame.receiveShadow = true;
 board.add(frame);
 scene.add(board);
 
-const director = createFightDirector({ scene, camera, renderer });
+// Core owns the sounds. The glob is empty, and the demo silent, when they are not there.
+const [loadSound] = Object.values(import.meta.glob('../core/sound.js'));
+const sound = loadSound ? (await loadSound()).createSound?.() : undefined;
+const director = createFightDirector({ scene, camera, renderer, sound });
 let pieces = [];
 let playing = false;
 let again = 0;

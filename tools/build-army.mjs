@@ -17,11 +17,12 @@ const modelDir = join(packDir, 'addons/kaykit_character_pack_adventures/Characte
 const outFile = 'public/assets/army.glb';
 
 const CLIPS = [
-  'Idle', 'Running_A', 'Walking_A', 'Jump_Full_Short', 'Hit_A', 'Death_A', 'Death_B',
-  'Block', 'Blocking', 'Block_Hit',
+  'Idle', 'Running_A', 'Walking_A', 'Jump_Full_Short', 'Hit_A', 'Death_A', 'Death_B', 'Block', 'Block_Hit',
   '1H_Melee_Attack_Chop', '1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal',
-  '1H_Melee_Attack_Stab', '2H_Melee_Attack_Chop', '2H_Melee_Attack_Slice',
-  'Dualwield_Melee_Attack_Slice', 'Spellcast_Shoot',
+  '1H_Melee_Attack_Stab', '2H_Melee_Attack_Chop', '2H_Melee_Attack_Slice', 'Dualwield_Melee_Attack_Slice',
+  'Spellcast_Shoot', '2H_Melee_Attack_Spin', '2H_Melee_Attack_Stab', '2H_Melee_Idle', 'Block_Attack',
+  'Cheer', 'Dodge_Backward', 'Dualwield_Melee_Attack_Chop', 'Dualwield_Melee_Attack_Stab', 'Hit_B',
+  'Jump_Start', 'Jump_Idle', 'Spellcast_Long', 'Spellcast_Raise', 'Walking_C', 'Walking_Backwards',
 ];
 
 // Which palette slot each 8x4 texture cell of the original models becomes.
@@ -445,6 +446,13 @@ for (const clipName of CLIPS) {
       times.set(s.input, accessor(t, 'SCALAR', bounds(t, 1)));
     }
     const values = rig.read(s.output);
+    // Dodges travel inside the clip. The fight moves the piece itself, so keep only the lean.
+    if (clipName.startsWith('Dodge_') && target.path === 'translation' && bone === 'root') {
+      for (let i = 0; i < values.length; i += 3) {
+        values[i] = values[0];
+        values[i + 2] = values[2];
+      }
+    }
     const output = target.path === 'rotation'
       ? accessor(Int16Array.from(values, (x) => Math.round(x * 32767)), 'VEC4', { normalized: true })
       : accessor(values, 'VEC3');

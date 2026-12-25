@@ -1,4 +1,4 @@
-import { Color } from 'three';
+import { Color, Vector3 } from 'three';
 
 /**
  * The baked material, plus the end of a piece: it stiffens to ice or ash and
@@ -16,18 +16,21 @@ export function dress(rig, anisotropy, environment, low = -9) {
   material.normalScale.setScalar(1.1);
   material.aoMapIntensity = 0.85;
   const uniforms = {
-    uTime: { value: 0 }, uStiff: { value: 0 }, uGone: { value: 0 }, uForeign: { value: 0 },
+    uTime: { value: 0 }, uStiff: { value: 0 }, uGone: { value: 0 }, uForeign: { value: 0 }, uWound: { value: new Vector3() }, uReach: { value: 0 },
     uRim: { value: new Color(volcano ? 0xff6a2a : 0x7fbfff).multiplyScalar(volcano ? 0.26 : 0.22) },
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vOwn;')
-      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvOwn = position;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vOwn;\nvarying vec3 vSpot;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvOwn = position;\nvSpot = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vOwn;
+        varying vec3 vSpot;
         uniform float uTime;
+        uniform vec3 uWound;
+        uniform float uReach;
         uniform float uStiff;
         uniform float uGone;
         uniform float uForeign;
@@ -44,6 +47,7 @@ export function dress(rig, anisotropy, environment, low = -9) {
         if (uStiff > 0.0 && (uForeign > 0.0 || vOwn.y > ${low.toFixed(2)})) {
           float grain = noise3(vOwn * 9.0) * 0.55 + noise3(vOwn * 31.0) * 0.30 + noise3(vOwn * 90.0) * 0.15;
           gStiff = smoothstep(grain - 0.12, grain + 0.12, uStiff * 1.25);
+          if (uReach > 0.0) gStiff *= 1.0 - smoothstep(uReach - 0.14, uReach, distance(vSpot, uWound) + (grain - 0.5) * 0.30); // from the wound outwards
           float left = grain - uGone * 1.15 + 0.10;
           if (uGone > 0.0 && left < 0.0) discard;
           gEdge = uGone > 0.0 ? smoothstep(0.09, 0.0, left) : 0.0;
@@ -70,8 +74,13 @@ export function dress(rig, anisotropy, environment, low = -9) {
   };
   material.customProgramCacheKey = () => `beast-${rig.army}-${low}`;
   material.needsUpdate = true;
-  /** foreign: 0 for an end in its own element, up to 1 for a volcano that freezes or ice that burns to ash. */
-  rig.fate = ({ stiff = 0, gone = 0, foreign = 0 } = {}) => {
+  /**
+   * foreign: 0 for an end in its own element, up to 1 for a volcano that freezes or ice that burns to ash.
+   * wound, reach: it has only come this far from where it was hit, in the world; without them it is everywhere.
+   */
+  rig.fate = ({ stiff = 0, gone = 0, foreign = 0, wound = null, reach = 0 } = {}) => {
+    if (wound) uniforms.uWound.value.copy(wound);
+    uniforms.uReach.value = wound ? reach : 0;
     uniforms.uStiff.value = stiff;
     uniforms.uForeign.value = foreign;
     uniforms.uGone.value = gone;

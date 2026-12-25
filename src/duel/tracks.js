@@ -116,17 +116,20 @@ export function pulse(t, at, before, hold, after) {
 
 /** Slow motion: turns the viewer's clock into the fight's clock. */
 export class Clock {
-  /** slow: [{ from, to, rate }] in fight time, with soft edges of `ease` seconds. */
+  /** slow: [{ from, to, rate, ease? }] in fight time, with soft edges of `ease` seconds. A short, hard one is a hit-stop. */
   constructor(slow = [], ease = 0.12) {
     this.slow = slow;
     this.ease = ease;
     this.time = 0;
+    // A hit-stop is over before a coarse step would see it.
+    this.step = Math.min(1 / 120, ...slow.map((s) => (s.ease ?? ease) / 8));
   }
 
   rateAt(t) {
     let rate = 1;
     for (const s of this.slow) {
-      const k = smooth((t - s.from) / this.ease) * (1 - smooth((t - s.to) / this.ease));
+      const ease = s.ease ?? this.ease;
+      const k = smooth((t - s.from) / ease) * (1 - smooth((t - s.to) / ease));
       rate = Math.min(rate, mix(1, s.rate, k));
     }
     return rate;
@@ -136,7 +139,7 @@ export class Clock {
     // Small steps, so a slow device still enters slow motion in the same place.
     let left = delta;
     while (left > 1e-9) {
-      const step = Math.min(left, 1 / 120);
+      const step = Math.min(left, this.step);
       this.time += step * this.rateAt(this.time);
       left -= step;
     }

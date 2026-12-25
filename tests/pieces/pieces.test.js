@@ -3,13 +3,13 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { Actor } from '../../src/pieces/actor.js';
 import { BACK_ROW, setUp } from '../../src/pieces/board.js';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ARMIES, RANKS, ROSTER } from '../../src/pieces/roster.js';
+import { ARMIES, motionsOf, RANKS } from '../../src/pieces/roster.js';
 import { SHARE } from '../../src/pieces/sizes.js';
 import { bonesOf, depth, load, open, pathOf, play, triangles } from './load.js';
 
 const ALL = ARMIES.flatMap((army) => RANKS.map((rank) => [army, rank]));
 const ACTIONS = ['idle', 'walk', 'attack', 'death'];
-const lasts = (rank, action) => ROSTER[rank].motions[action].end ?? 3.2;
+const lasts = (army, rank, action) => motionsOf(army, rank)[action].end ?? 3.2;
 
 describe.each(ALL)('the files of the %s %s', (army, rank) => {
   it('detailed: at most 35,000 triangles and 4 MB', () => {
@@ -26,8 +26,8 @@ describe.each(ALL)('the files of the %s %s', (army, rank) => {
     expect(file.bytes).toBeLessThanOrEqual(400e3);
   });
 
-  it('have the skeleton of the pawns, apart from cloth', () => {
-    const plain = (path) => bonesOf(open(path)).filter((n) => !/_\d+_\d+$/.test(n) && !/^(ring|halo|halotwin|banner)$/.test(n)).sort();
+  it('have the skeleton of the pawns, apart from cloth, emblems and the moving parts of a bow', () => {
+    const plain = (path) => bonesOf(open(path)).filter((n) => !/_\d+_\d+$/.test(n) && !/^(ring|halo|halotwin|banner|limb(top|foot)|cord(top|foot)|nock|arrow|slide)$/.test(n)).sort();
     const pawn = plain('public/assets/duel/ice.glb');
     for (const light of [false, true]) expect(plain(pathOf(army, rank, light))).toEqual(pawn);
     expect(bonesOf(open(pathOf(army, rank, true)))).toEqual(bonesOf(open(pathOf(army, rank, false))));
@@ -51,7 +51,7 @@ describe.each(ALL)('the %s %s in motion', (army, rank) => {
 
   it.each(ACTIONS)('%s: a standing foot does not slide', (action) => {
     const last = {};
-    play(actor, action, lasts(rank, action), (t) => {
+    play(actor, action, lasts(army, rank, action), (t) => {
       const free = (actor.now.legs?.[0] ?? 0) > 0;
       for (const [s, side] of [['l', 'left'], ['r', 'right']]) {
         const foot = actor.now[side];
@@ -67,7 +67,7 @@ describe.each(ALL)('the %s %s in motion', (army, rank) => {
     const { body } = actor;
     const along = body.limbs.r.along;
     const inHand = (s) => new Vector3().copy(body.limbs[s].grip).applyQuaternion(body.q[`hand_${s}`]).add(body.p[`hand_${s}`]);
-    play(actor, action, lasts(rank, action), (t) => {
+    play(actor, action, lasts(army, rank, action), (t) => {
       const { gripR, gripL, hands } = actor.now;
       if (hands[0] > 0) return;
       const haft = along.clone().applyQuaternion(body.q.weapon);
@@ -86,15 +86,18 @@ describe.each(ALL)('the %s %s in motion', (army, rank) => {
   });
 
   it.each(ACTIONS)('%s: nothing sinks into the floor', (action) => {
-    play(actor, action, lasts(rank, action), (t) => {
+    play(actor, action, lasts(army, rank, action), (t) => {
       for (const bone of ['head', 'pelvis', 'hand_l', 'hand_r', 'foot_l', 'foot_r']) expect(world(bone).y, `${bone} ${t.toFixed(2)}`).toBeGreaterThan(0.02);
-      expect(actor.body.blade(1).y, `tip ${t.toFixed(2)}`).toBeGreaterThan(-0.03);
+      // Only the sword of a king that splits the ground may go in, and only as deep as was written.
+      const dug = actor.motions[action]?.dig?.(t) ?? 0;
+      expect(dug).toBeLessThanOrEqual(0.101);
+      for (const end of actor.body.ends()) expect(end.y, `tip ${t.toFixed(2)}`).toBeGreaterThan(-0.03 - dug);
     });
   });
 
   it.each(ACTIONS)('%s: moves without jumps', (action) => {
     let last;
-    play(actor, action, lasts(rank, action), (t) => {
+    play(actor, action, lasts(army, rank, action), (t) => {
       const now = ['hand_l', 'hand_r', 'head', 'pelvis'].map(world);
       last?.forEach((p, i) => expect(p.distanceTo(now[i]), `${i} ${t.toFixed(2)}`).toBeLessThan(0.22));
       last = now;
@@ -102,7 +105,7 @@ describe.each(ALL)('the %s %s in motion', (army, rank) => {
   });
 
   it.each(['idle', 'walk', 'attack'])('%s: cloth stays outside the legs', (action) => {
-    play(actor, action, lasts(rank, action), (t) => expect(depth(actor), t.toFixed(2)).toBeLessThan(0.03));
+    play(actor, action, lasts(army, rank, action), (t) => expect(depth(actor), t.toFixed(2)).toBeLessThan(0.03));
   });
 });
 

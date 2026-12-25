@@ -11,6 +11,8 @@ import { clamp01, mix, pulse, smooth } from '../duel/tracks.js';
 import { Human, full, homeYaw, shifted } from './fighters.js';
 import { Score, turnTo } from './score.js';
 import { Summon } from './summon.js';
+import { Sunder } from './sunder.js';
+import { Volley } from './volley.js';
 
 const spot = (v) => ({ x: v.x, z: v.z });
 const yawOf = (way) => Math.atan2(way.x, way.z);
@@ -82,36 +84,18 @@ class Victim {
   }
 }
 
-// ---------- King, queen, and a pawn against something bigger ----------
+// ---------- A pawn against something bigger ----------
 
 /**
  * skip: where in the written attack to begin; hit: when the deciding blow lands;
- * leave: when he may walk on; along: the part of the blade that lands; falls: the blade
- * comes down between these moments, and lands when it is as low as the victim's breast.
+ * leave: when he may walk on; along: the part of the blade that lands.
  * A piece whose motions have strike(height) gets an attack made for that height.
  */
 const BLOWS = {
-  k: { skip: 0.62, falls: [1.50, 1.77], leave: 2.45, along: 0.80, power: 1.3 },
-  q: { skip: 0.10, along: 0.92, power: 1 },
   p: { skip: 0, along: 0.97, power: 0.9 },
 };
 /** The nearest part of a blade that a blow may land with. */
 const NEAREST = 0.42;
-
-/** When a falling blade is at `height`. */
-function lands(attacker, attack, { falls: [early, late], along }, height) {
-  attacker.put(0, 0, 0);
-  const at = (t) => {
-    attacker.set(full(attack.at(t)));
-    return attacker.body.blade(along).y / attacker.scale;
-  };
-  let [a, b] = [early, late];
-  for (let i = 0; i < 14; i++) {
-    const t = (a + b) / 2;
-    if (at(t) > height) a = t; else b = t;
-  }
-  return (a + b) / 2;
-}
 
 export class Strike {
   constructor({ attacker, victim, from, at, to, clocks }) {
@@ -131,7 +115,6 @@ export class Strike {
       attack = clip;
       Object.assign(blow, made);
     }
-    if (blow.falls) blow.hit = lands(attacker, attack, blow, height);
     // Where he has to stand so that the blow lands.
     attacker.put(0, 0, 0);
     attacker.set(full(attack.at(blow.hit)));
@@ -140,7 +123,6 @@ export class Strike {
     // Too close to the long body of a horse: then the blade lands nearer to the hand.
     while (stand > far && blow.along > NEAREST) {
       blow.along -= 0.02;
-      if (blow.falls) attacker.set(full(attack.at(blow.hit = lands(attacker, attack, blow, height))));
       stand = needs();
     }
     this.stand = Math.min(far, stand);
@@ -162,7 +144,7 @@ export class Strike {
     const walk = 0.56 + 0.16 * last;
     this.score.run(this.leave, 0.26, spotThen, to, walk).stand(this.leave + walk - 0.24, 0.30, spot(to), home, clock);
     this.end = this.leave + walk + 0.10;
-    this.body = new Victim(victim, at, from, clocks.victim, this.hit, { shove: attacker.type === 'k' ? 0.24 : 0.17 });
+    this.body = new Victim(victim, at, from, clocks.victim, this.hit, { shove: 0.17 });
     this.slow = [{ from: this.hit - 0.07, to: this.hit + 0.10, rate: 0.30 }];
 
     this.events = [{ t: this.hit, kind: 'blow', at: () => victim.target(from), power: blow.power }];
@@ -173,7 +155,6 @@ export class Strike {
       if (e.type === 'swing') this.events.push({ t, kind: 'swing', rate: e.rate ?? 1 });
       if (e.type === 'slam') this.events.push({ t, kind: 'slam', at: () => attacker.body.blade(1).setY(0.02) });
     }
-    if (blow.first) this.events.push({ t: begin + blow.first - blow.skip, kind: 'cut', at: () => victim.target(from) });
     this.events.push({ t: this.hit + victim.doom.down, kind: 'fall', at: () => this.body.at });
     for (let t = this.leave + 0.2; t < this.end - 0.1; t += 0.24) this.events.push({ t, kind: 'step' });
   }
@@ -187,10 +168,6 @@ export class Strike {
     // He keeps aiming at the place, although the victim is already on its way down.
     if (t < hit) this.mark = victim.target(from);
     if (weight > 0 && this.mark) meet(attacker, pose, 'sword', this.mark, () => attacker.body.blade(blow.along), weight);
-    else if (blow.first) {
-      const first = pulse(t, this.begin + blow.first - blow.skip, 0.12, 0.02, 0.10);
-      if (first > 0) meet(attacker, pose, 'shield', victim.target(from), () => attacker.body.offBlade(1), first);
-    }
   }
 
   spots(t) {
@@ -454,6 +431,8 @@ export function sceneFor(o) {
   if (attacker.type === 'r') return new Drop(o);
   if (attacker.type === 'n') return new Joust(o);
   if (attacker.type === 'b') return new Summon(o);
+  if (attacker.type === 'q') return new Volley(o);
+  if (attacker.type === 'k') return new Sunder(o);
   if (attacker.type === 'p' && victim.type === 'p' && !victim.simple) return new Swords(o);
   return new Strike(o);
 }

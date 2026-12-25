@@ -1,7 +1,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { Pawn } from '../duel/pawn.js';
 import { blend, REST } from './clip.js';
-import { ROSTER } from './roster.js';
+import { motionsOf, ROSTER } from './roster.js';
 import { ARENA, scaleOf } from './sizes.js';
 import { bend } from './walk.js';
 
@@ -17,7 +17,8 @@ function full(p) {
 /** One piece that can stand, walk, attack and die. */
 export class Actor {
   constructor(army, rank, model) {
-    const { kit, motions } = ROSTER[rank];
+    const { kit } = ROSTER[rank];
+    const motions = motionsOf(army, rank);
     const scale = ARENA * scaleOf(army, rank);
     Object.assign(this, { army, rank, scale, motions });
     this.body = new Pawn(army, model, typeof kit === 'function' ? kit(army) : kit);
@@ -65,6 +66,11 @@ export class Actor {
     if (action === 'idle') return full(motion(t + this.offset));
     if (action === 'walk') return full(bend(motion.at(t), this.radius));
     return full(motion.at(Math.min(t, motion.end)));
+  }
+
+  /** The attack at t, for whoever has to know where a shot will leave. */
+  poseAt(t) {
+    return this.#poseAt('attack', t);
   }
 
   /** The circle turns to the left and starts at home. */

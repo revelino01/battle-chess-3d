@@ -12,7 +12,7 @@ from mesh import thin, unit
 BUDGET = 4300
 # Too small to see from the board, or only there to close a gap.
 DROP = ('-rim', '-trim', '-slabs', 'fingerplate', 'eyes', 'sole', 'ferrule', 'handle', 'spur', 'setting', 'splinter', 'sabaton', 'core-pin', 'rune')
-WHOLE = ('ring', 'halo-shard', 'halo-ember')  # thin already, and all of it shows
+WHOLE = ('ring', 'halo-shard', 'halo-ember', 'cord', 'arrow-vane', 'arrow-head', 'horn', 'hive-ember')  # thin already, and all of it shows
 LOOSE = {'fur': 0.0}
 # Where stone rides on a glowing layer, the layer moves out to the top of the stone.
 LIFT = {'chest-glow': 0.019, 'shoulder-glow': 0.020, 'shin-glow': 0.013, 'shield-glow': 0.017, 'fur-base': 0.016, 'crater': 0.0}
@@ -88,4 +88,5 @@ def simplify(parts, budget=BUDGET):
 # The head and the weapon tell the pieces apart, so they keep more.
 CARE = {'face': 0.8, 'helmet': 1.5, 'crown': 1.5, 'pipe': 1.6, 'crown-column': 1.5, 'blade': 1.6, 'block': 1.5, 'guard': 1.4, 'gloves': 0.8,
         'sleeves': 0.7, 'trousers': 0.7, 'scarf': 0.5, 'boot': 0.8, 'cape': 1.2, 'coat': 1.3, 'robe': 1.5, 'mitre': 1.8, 'ring': 1.8, 'staff': 1.2, 'spire': 1.5, 'icicle': 1.5, 'gown': 1.9, 'overgown': 1.3, 'panel': 1.2, 'veil': 1.4, 'collar-fan': 1.3, 'collar-shard': 1.2,
-        'flag': 1.3, 'banner-pole': 0.6, 'banner-bar': 0.6, 'fur-base': 1.3, 'mantle-slabs': 1.3}
+        'flag': 1.3, 'banner-pole': 0.6, 'banner-bar': 0.6, 'fur-base': 1.3, 'mantle-slabs': 1.3,
+        'stave-top': 1.6, 'stave-foot': 1.6, 'arrow-shaft': 2.0, 'prod': 2.0, 'hive': 1.4, 'stock': 1.4}

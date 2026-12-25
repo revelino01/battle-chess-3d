@@ -10,6 +10,11 @@ export const REST = {
   sword: [-0.36, 0.98, 0.13], blade: [0, 1, 0], edge: [0, 0, 1],
   shield: [0.36, 0.95, 0.10], face: [0.1, -0.6, 0.8], top: [0, 0.8, 0.6],
   gripR: [0, 0, 0], gripL: [0, 0, 0], open: [0, 0], halo: [1],
+  // Archers. pull: how far the string is behind the grip, and how firmly the right hand is on it;
+  // arrow: 0 in the hand to 1 on the string, and its size; twist: how far the bow has turned in the
+  // hand, in degrees; fore: the left hand at the front of the crossbow; slide: its loader, drawn back;
+  // elbows: raised, left and right.
+  pull: [0.150, 0], arrow: [0, 1], twist: [0], fore: [0], slide: [0], elbows: [0, 0],
   // Empty hands (weight, left wrist, right wrist) and legs off the ground plan (weight, left ankle, right ankle).
   hands: [0, 0.3, 0.9, 0.1, -0.3, 0.9, 0.1], legs: [0, 0.13, 0.1, -0.4, -0.13, 0.1, -0.4],
 };
@@ -28,11 +33,12 @@ export function finish(p) {
 export class Clip {
   /**
    * lead: how far each channel runs ahead of the clock, so that hips move before hands.
-   * reach: the length of the blade, for a weapon whose point must not go through the floor.
+   * reach: the length of the blade, for a weapon whose point must not go through the floor;
+   * dig(t): how deep it may go in after all, when it strikes the ground.
    */
-  constructor({ keys, feet, lead = {}, events = [], end = keys[keys.length - 1].t, alive = () => 1, reach = 0 }) {
+  constructor({ keys, feet, lead = {}, events = [], end = keys[keys.length - 1].t, alive = () => 1, reach = 0, dig = () => 0 }) {
     this.tracks = Object.fromEntries(CHANNELS.map((c) => [c, new Track(keys.map((k) => ({ t: k.t, v: k[c] ?? REST[c], stop: k.stop })))]));
-    Object.assign(this, { feet, lead, events, end, alive, reach });
+    Object.assign(this, { feet, lead, events, end, alive, reach, dig });
   }
 
   at(t) {
@@ -44,7 +50,7 @@ export class Clip {
     p.chest[0] -= 0.7 * breath;
     p.hips[1] += 0.003 * breath;
     for (const foot of [p.left, p.right]) if (foot.moving) p.hips[1] -= 0.10 * foot.lift;
-    if (this.reach) p.sword[1] = Math.max(p.sword[1], (-p.blade[1] / Math.hypot(...p.blade)) * this.reach);
+    if (this.reach) p.sword[1] = Math.max(p.sword[1], (-p.blade[1] / Math.hypot(...p.blade)) * this.reach - this.dig(t));
     return finish(p);
   }
 }

@@ -2,11 +2,12 @@
 // of burning rock falls through it. Everything follows from the time alone, so any moment can be
 // shown on its own and nothing is left when it stops.
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh,
-  OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, Points, Quaternion, ShaderMaterial, Vector2, Vector3, Vector4,
+  BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, PlaneGeometry,
+  Points, Quaternion, ShaderMaterial, Vector2, Vector3, Vector4,
 } from 'three';
 import { seeded } from '../duel/noise.js';
 import { clamp01, mix, smooth } from '../duel/tracks.js';
+import { BOTH, DONE, GLOW, MIXED, moteMaterial, NOISE } from './glsl.js';
 import { dartGeometry, lumpGeometry, shardGeometry } from './rocks.js';
 import { RIM, sealGeometry } from './seal.js';
 
@@ -33,21 +34,6 @@ const UP = new Vector3(0, 1, 0);
 const AHEAD = new Vector3(0, 0, 1);
 const HOT = { ice: 0x58b4ff, volcano: 0xff5310 };
 const CORE = { ice: 0xd8f1ff, volcano: 0xffcf7a };
-
-const NOISE = `
-  float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-  float noise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
-               mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
-const DONE = '#include <tonemapping_fragment>\n#include <colorspace_fragment>';
-/** The same where light and cover are mixed: the screen's curve is for the colour alone, not for how much of it there is. */
-const MIXED = `float lid = clamp(max(gl_FragColor.a, 0.8 * max(gl_FragColor.r, gl_FragColor.g)), 0.2, 1.0);
-      gl_FragColor.rgb /= lid;
-      ${DONE}
-      gl_FragColor.rgb *= lid;`;
-/** Light that is added and dirt that covers, in one material: alpha says how much is covered. */
-const BOTH = { transparent: true, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor };
-const GLOW = { transparent: true, depthWrite: false, blending: AdditiveBlending };
 
 /** The lines of the circle. uDraw: how much is drawn; uOpen: the heart gives way. */
 const sealMaterial = (army) => new ShaderMaterial({
@@ -230,34 +216,6 @@ const burstMaterial = (army) => new ShaderMaterial({
 #endif
 `}
       gl_FragColor = vec4(c, cover);
-      ${MIXED}
-    }`,
-});
-
-/** Small things in the air. Each knows when it begins, where, and how it moves; the graphics card does the rest. */
-const moteMaterial = () => new ShaderMaterial({
-  ...BOTH,
-  uniforms: { uTime: { value: 0 }, uPixels: { value: 800 }, uUnit: { value: 1 } },
-  vertexShader: `attribute vec4 birth; attribute vec4 move; attribute vec4 paint; uniform float uTime, uPixels, uUnit; varying vec4 vPaint; varying float vSoft;
-    void main() {
-      float age = uTime - birth.x, k = age / birth.y;
-      if (k < 0.0 || k > 1.0) { gl_Position = vec4(0.0, 0.0, 9.0, 1.0); gl_PointSize = 0.0; return; }
-      float drag = (1.0 - exp(-3.0 * age)) / 3.0;
-      vec3 p = position + move.xyz * drag + vec3(0.0, move.w * age * age * 0.5, 0.0);
-      p.y = max(p.y, 0.015);
-      vec4 v = modelViewMatrix * vec4(p, 1.0);
-      gl_Position = projectionMatrix * v;
-      vSoft = birth.w;
-      float size = birth.z * uUnit * (birth.w > 0.5 ? 0.45 + 1.1 * sqrt(k) : 1.0 - 0.7 * k);
-      gl_PointSize = min(size * uPixels * projectionMatrix[1][1] * 0.5 / max(0.2, -v.z), uPixels * 0.4);
-      vPaint = vec4(paint.rgb * smoothstep(1.0, 0.5, k), paint.a * (birth.w > 0.5 ? (1.0 - k) * smoothstep(0.0, 0.12, k) : smoothstep(1.0, 0.7, k)));
-    }`,
-  fragmentShader: `varying vec4 vPaint; varying float vSoft;
-    void main() {
-      float d = length(gl_PointCoord - 0.5) * 2.0;
-      float a = vSoft > 0.5 ? smoothstep(1.0, 0.1, d) : smoothstep(1.0, 0.35, d);
-      // A spark only adds light; smoke and ash also cover what is behind them.
-      gl_FragColor = vec4(vPaint.rgb * a * (vSoft > 0.5 ? vPaint.a : 1.0), vSoft > 0.5 ? a * vPaint.a : a * vPaint.a);
       ${MIXED}
     }`,
 });

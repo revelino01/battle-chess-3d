@@ -10,6 +10,31 @@ export const turnTo = (a, b, k) => {
   return a + Math.atan2(Math.sin(d), Math.cos(d)) * k;
 };
 
+/**
+ * A written movement on the clock of a scene. marks: [scene time, time in the movement]; after the last
+ * one both run on together. written(t): where the movement is; when(u): the other way round.
+ */
+export function paced(marks, end) {
+  const [last, stop] = marks[marks.length - 1];
+  const find = (v, side) => {
+    let i = 0;
+    while (i < marks.length - 2 && v > marks[i + 1][side]) i++;
+    return [marks[i], marks[i + 1]];
+  };
+  return {
+    written(t) {
+      if (t > last) return Math.min(end, stop + t - last);
+      const [[a, u], [b, v]] = find(t, 0);
+      return u + (t - a) * (v - u) / (b - a);
+    },
+    when(u) {
+      if (u > stop) return last + u - stop;
+      const [[a, p], [b, q]] = find(u, 1);
+      return a + (u - p) * (b - a) / (q - p);
+    },
+  };
+}
+
 export class Score {
   constructor(fighter) {
     this.fighter = fighter;

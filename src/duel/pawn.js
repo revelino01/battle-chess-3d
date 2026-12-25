@@ -1,4 +1,5 @@
 import { Euler, Group, Matrix3, Quaternion, Vector3 } from 'three';
+import { Bow } from './bow.js';
 import { Cloth, netsIn } from './cloth.js';
 import { reach, turnBetween } from './ik.js';
 import { clamp01 } from './tracks.js';
@@ -10,6 +11,9 @@ const euler = new Euler();
 const AHEAD = new Vector3(0, 0, 1);
 /** The hand holds the staff sideways on; the ring over it looks ahead. */
 const RING_YAW = 1.2;
+/** How far the loader of the crossbow goes back, and where its fore-grip is ahead of the other grip. */
+const SLIDE = 0.075;
+export const FORE = 0.262;
 const FINGERS = ['index', 'middle', 'ring', 'pinky'];
 
 /**
@@ -20,6 +24,9 @@ const FINGERS = ['index', 'middle', 'ring', 'pinky'];
  * kit: { offHand: 'shield' | 'blade', bladeLength, cloth: { <net>: options } }. With
  * 'blade' the left hand holds a second weapon as the right hand does: `face` is then
  * the way the blade points and `top` its edge.
+ *
+ * A model with a bone `nock` holds a bow in the left hand and an arrow in the right one; a model
+ * with a bone `slide` holds a crossbow. See src/duel/bow.js for the channels that move them.
  */
 export class Pawn {
   constructor(army, model, kit = {}) {
@@ -56,6 +63,7 @@ export class Pawn {
     this.p = Object.fromEntries(Object.keys(this.bones).map((n) => [n, this.rest[n].clone()]));
     this.q = Object.fromEntries(Object.keys(this.bones).map((n) => [n, Q()]));
     this.#measure();
+    this.bow = this.bones.nock ? new Bow(this) : null;
     this.cloths = Object.entries(netsIn(Object.keys(this.bones))).map(([name, size]) => new Cloth(this, name, size, this.kit.cloth[name]));
   }
 
@@ -164,8 +172,13 @@ export class Pawn {
     this.#place('neck_01', chest.clone().slerp(head, 0.45));
     this.#place('head', head);
 
-    // The right hand first: the left one may hold on to the same weapon.
-    for (const s of ['r', 'l']) this.#arm(s, pose, shift, chest);
+    // The right hand first: the left one may hold on to the same weapon. With a bow it is the other way round.
+    for (const s of this.bow ? ['l', 'r'] : ['r', 'l']) this.#arm(s, pose, shift, chest);
+    if (this.bow) this.bow.arrow(pose.arrow ?? [0, 1]);
+    if (this.bones.slide) {
+      this.#place('slide', q.weapon);
+      p.slide.addScaledVector(V().copy(this.limbs.r.ahead).applyQuaternion(q.weapon), -SLIDE * (pose.slide?.[0] ?? 0));
+    }
     for (const s of ['l', 'r']) this.#leg(s, ankles[s], hips);
     if (this.bones.halo) this.#halo(chest, pose.halo?.[0] ?? 1);
     if (this.bones.banner) this.#banner(chest);
@@ -185,9 +198,21 @@ export class Pawn {
     const grip = vec(pose[holder]);
     if (shift[holder]) grip.add(shift[holder]);
     // The item fixes the hand, not the other way round.
-    const item = right ? turnBetween(limb.along, limb.ahead, vec(pose.blade).normalize(), vec(pose.edge))
+    let item = right ? turnBetween(limb.along, limb.ahead, vec(pose.blade).normalize(), vec(pose.edge))
       : this.kit.offHand === 'blade' ? turnBetween(limb.along, limb.ahead, vec(pose.face).normalize(), vec(pose.top))
         : turnBetween(limb.ahead, limb.along, vec(pose.face).normalize(), vec(pose.top));
+    if (right && this.bow) { // on the string
+      const k = clamp01(pose.pull?.[1] ?? 0);
+      if (k > 0) {
+        grip.lerp(p.nock, k);
+        item = item.slerp(this.bow.hook(limb), k);
+      }
+    }
+    if (!right && this.bones.slide && pose.fore?.[0] > 0) {
+      const k = clamp01(pose.fore[0]);
+      grip.lerp(V().copy(this.limbs.r.ahead).multiplyScalar(FORE).applyQuaternion(q.weapon).add(p.weapon), k);
+      item.slerp(turnBetween(limb.along, limb.ahead, V().copy(this.limbs.r.along).applyQuaternion(q.weapon), V().copy(this.limbs.r.ahead).applyQuaternion(q.weapon)), k);
+    }
     const free = pose.hands ? clamp01(pose.hands[0]) : 0;
     // A long handle can be held anywhere along it, and either way up.
     const hold = right ? pose.gripR : pose.gripL;
@@ -212,6 +237,8 @@ export class Pawn {
     // Elbows hang down and out, and swing back when the hand is high.
     const pole = new Vector3(limb.sign * 0.75, -0.85, -0.35).applyQuaternion(Q().slerp(chest, 0.8));
     if (want.y > 0) pole.add(new Vector3(limb.sign * 0.5 * want.y / 0.4, 0, 0));
+    const high = pose.elbows?.[right ? 1 : 0] ?? 0; // up to the height of the shoulder and beyond
+    if (high) pole.add(new Vector3(limb.sign * 0.3, 1.5, -0.55).multiplyScalar(high).applyQuaternion(Q().slerp(chest, 0.8)));
     const elbow = V();
     const wrist = V();
     this.inReach = reach(shoulder, hand, pole, limb.upperLength, limb.lowerLength, elbow, wrist);
@@ -238,6 +265,7 @@ export class Pawn {
     else if (hold) q[limb.item].copy(palm);
     if (free > 0) p[limb.item].lerp(grip, free);
     if (right && this.bones.ring) this.#ring(limb.along);
+    if (!right && this.bow) this.bow.string(pose.pull?.[0] ?? 0, (pose.twist?.[0] ?? 0) * (Math.PI / 180));
   }
 
   /** It turns like a wheel over the end of the staff, its face to the front, and sways a little on nothing. */
@@ -331,6 +359,12 @@ export class Pawn {
     for (const cloth of this.cloths) cloth.carry(matrix);
   }
 
+  /** A sudden wind: way in the world, how far a free hem is thrown in one step, in metres. */
+  gust(way, strong) {
+    const own = V().copy(way).applyQuaternion(this.group.quaternion.clone().invert()).normalize().multiplyScalar(strong);
+    for (const { chains, rows } of this.cloths) for (const chain of chains) chain.forEach((node, r) => { if (r) node.before.addScaledVector(own, -r / rows); });
+  }
+
   /** Move the cloth on, then hand everything to the skeleton. */
   update(delta) {
     for (const cloth of this.cloths) cloth.update(delta, (name, turn, at) => this.#place(name, turn, at));
@@ -377,6 +411,14 @@ export class Pawn {
   offBlade(along) {
     return V().copy(this.limbs.l.along).multiplyScalar(along * this.bladeLength)
       .applyQuaternion(this.q.shield).add(this.p.shield).applyMatrix4(this.group.matrixWorld);
+  }
+
+  /** The ends of whatever is held, for everything that must stay off the floor and off the neighbours. */
+  ends() {
+    const at = (name, side, x, y) => V().copy(this.limbs[side].ahead).multiplyScalar(x).addScaledVector(this.limbs[side].along, y).applyQuaternion(this.q[name]).add(this.p[name]).applyMatrix4(this.group.matrixWorld);
+    if (this.bow) return this.bow.ends();
+    if (this.bones.slide) return [at('weapon', 'r', 0.39, 0.11), at('weapon', 'r', -0.20, 0.09), at('weapon', 'r', 0, -0.10)];
+    return this.kit.offHand === 'blade' ? [this.blade(1), this.offBlade(1)] : [this.blade(1)];
   }
 
   shieldPoint(x, y, out = 0.10) {

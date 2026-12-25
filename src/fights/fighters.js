@@ -13,7 +13,7 @@ import { Pawn } from '../duel/pawn.js';
 import { clamp01, mix, smooth } from '../duel/tracks.js';
 import { ARMY } from '../models/store.js';
 import { REST } from '../pieces/clip.js';
-import { ROSTER } from '../pieces/roster.js';
+import { motionsOf, ROSTER } from '../pieces/roster.js';
 import { KING, SHARE, scaleOf } from '../pieces/sizes.js';
 import { makeWalk } from '../pieces/walk.js';
 
@@ -21,7 +21,7 @@ export const RANK = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen'
 /** How tall each piece stands from its feet to its crown, in squares. */
 export const TALL = Object.fromEntries(Object.entries(RANK).map(([type, rank]) => [type, KING * SHARE[rank]]));
 /** The same with the lance, the staff, the banner and the halo. */
-export const HEIGHT = { p: 0.95, b: 1.46, q: 1.36, k: 1.66, n: 1.80, r: 1.31 };
+export const HEIGHT = { p: 0.95, b: 1.46, q: 1.45, k: 1.66, n: 1.80, r: 1.31 };
 /** From the middle of a person to what a weapon meets, in metres of the model. */
 const FRONT = 0.158;
 
@@ -89,8 +89,8 @@ class Fighter {
 export class Human extends Fighter {
   constructor(type, color, scene) {
     super(type, color);
-    const { kit, motions } = ROSTER[RANK[type]];
-    this.motions = motions;
+    const { kit } = ROSTER[RANK[type]];
+    this.motions = motionsOf(this.army, RANK[type]);
     this.body = new Pawn(this.army, scene, typeof kit === 'function' ? kit(this.army) : kit);
     this.group = this.body.group;
     this.mesh = this.body.mesh;
@@ -241,6 +241,25 @@ export class Human extends Fighter {
     this.set(this.dread(clock, 1));
     this.body.mark(this.group.position.clone().setY(this.tall * 0.55), 0.10 + 1.75 * smooth(after / (0.15 * pace)));
     this.vanish((after - breaks) / ((this.army === 'volcano' ? 0.22 : 0.50) * pace), 1);
+  }
+
+  /**
+   * Hit where it stands, by something of the other army. clock: when it was hit first; jolt: how far it is
+   * thrown back, 0..1; push: squares along `way`; wound, spread: how far frost or fire has come from there;
+   * gone: 0..1 while it falls apart; sink: squares into the ground; fear: how far it looks up.
+   */
+  hold(clock, { way, jolt = 0, push = 0, wound, spread = 0, gone = 0, sink = 0, fear = 0 }) {
+    const p = this.dread(clock, fear);
+    p.chest = [p.chest[0] - 0.30 * jolt, p.chest[1] + 0.10 * jolt, p.chest[2]];
+    p.head = [p.head[0] + 0.16 * jolt, p.head[1], p.head[2] + 0.10 * jolt];
+    p.hips = [p.hips[0], p.hips[1] - 0.05 * jolt, p.hips[2] - 0.09 * jolt];
+    p.hipsTurn = [p.hipsTurn[0] - 0.08 * jolt, p.hipsTurn[1], p.hipsTurn[2]];
+    for (const hand of ['sword', 'shield']) p[hand] = [p[hand][0] * (1 + 0.14 * jolt), p[hand][1] + 0.05 * jolt, p[hand][2] + 0.05 * jolt];
+    this.group.position.set(this.group.position.x + way.x * push, -sink, this.group.position.z + way.z * push);
+    this.group.updateMatrixWorld(true);
+    this.set(p);
+    this.body.mark(wound, spread);
+    this.vanish(gone, 1);
   }
 
   /** Thrown out of the saddle's way by a lance: `way` is the direction of the blow. */
@@ -402,6 +421,14 @@ export class Knight extends Beast {
     this.group.visible = gone < 1;
   }
 
+  hold(clock, { way, jolt = 0, push = 0, wound, spread = 0, gone = 0, sink = 0, fear = 0 }) {
+    this.dread(clock, Math.max(fear, 0.55 * jolt));
+    this.group.position.addScaledVector(way, push).setY(-sink);
+    this.group.updateMatrixWorld(true);
+    this.rig.fate({ stiff: spread > 0 ? 1 : 0, gone: clamp01(gone), foreign: 1, wound, reach: spread });
+    this.group.visible = gone < 1;
+  }
+
   /** Bowled over: it rears and is thrown back while it turns to ice or ash. */
   flung(after, way, clock, power = 1) {
     const { rig } = this;
@@ -479,6 +506,18 @@ export class Rook extends Beast {
     this.#sink((s - 0.40) / 0.34);
   }
 
+  /** The dragon and its tower: the whole of it burns or freezes, and the stones come down last. */
+  hold(clock, { way, jolt = 0, push = 0, wound, spread = 0, gone = 0, sink = 0, fear = 0 }) {
+    const { rig } = this;
+    this.dread(clock, Math.max(fear, 0.6 * jolt));
+    this.group.position.addScaledVector(way, push * 0.4);
+    if (gone > 0) rig.crumble(gone * 1.5);
+    rig.fate({ stiff: spread > 0 ? 1 : 0, gone: clamp01((gone - 0.08) / 0.75), foreign: 1, wound, reach: spread });
+    this.#sink((gone - 0.35) / 0.65);
+    this.group.position.y -= sink;
+    this.group.updateMatrixWorld(true);
+  }
+
   /** The tower bursts at once. */
   flung(after, way, clock) {
     const { rig } = this;
@@ -549,6 +588,11 @@ export class Shape {
   }
 
   dread() {}
+
+  hold(clock, { way, jolt = 0, push = 0, gone = 0, sink = 0 }) {
+    this.die(Math.max(0, gone) * 1.1);
+    this.group.position.addScaledVector(way, push + 0.04 * jolt).setY(-sink);
+  }
 
   smite(after, { breaks, pace = 1 }) {
     this.die(Math.max(0, after - breaks) * 1.6 / pace);

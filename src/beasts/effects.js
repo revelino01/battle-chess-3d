@@ -176,6 +176,7 @@ export class Effects {
   warm() {
     if (this.waveAge < 0.75) return;
     this.wave.position.y = -60;
+    this.wave.visible = true; // at once: a board at rest may draw only the next frame
     this.warming = 3;
   }
 

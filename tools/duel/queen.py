@@ -1,31 +1,23 @@
 """The two queens: a slim harness like jewellery over a wide gown that trails on the floor,
-a dagger in each hand, and a halo of floating splinters behind the head.
+a weapon that shoots, and a halo of floating splinters behind the head.
 
-Ice, the First Frost: a gown like frosted glass, a crystal veil and a crown of icicles that grow upwards.
-Volcano, the Rising Plume: dark cloth that glows at the hem and a crown of thin obsidian spires.
+Ice, the First Frost: a gown like frosted glass, a crystal veil, a crown of icicles that grow upwards, and a longbow taller than she is.
+Volcano, the Rising Plume: dark cloth that glows at the hem, a crown of thin obsidian spires, and a short crossbow that
+loads itself from a hive of basalt columns.
 """
 import numpy as np
 
 import ice
 import volcano
-from ice import CRYSTAL, EDGE, LEATHER, MAIL, STEEL, arm_hole, bell, blade_sheet, edged, neck_hole
+from ice import CRYSTAL, EDGE, LEATHER, MAIL, STEEL, arm_hole, bell, edged, neck_hole
 from kit import coif, haft, helm, lathe, main_hand, net, off_hand, wrap
 from mesh import crystal, ramp, shard, sheet, slabs, solid, unit
 from outfit import TAU, Outfit, mix, set_in
 from volcano import DARK, IRON, LAVA, ROCK, zigzag
 
 OBSIDIAN = 'obsidian'
-BLADE = 0.50
 # The gown: where it begins, and how far its hem stands from the middle in front, beside and behind.
 WAIST, HEM = 1.045, (0.40, 0.46, 0.72)
-
-
-def both_hands(o, make):
-    """The same dagger in each hand, mirrored."""
-    for side, bone, hand in (('r', 'weapon', main_hand), ('l', 'shield', off_hand)):
-        origin, across, ahead = hand(o)
-        for part in make(bone, 1 if side == 'r' else -1):
-            o.add(set_in(part, origin, across, ahead))
 
 
 def shoulder_frame(o, side='l', rise=0.75):
@@ -138,7 +130,7 @@ def build_ice(body):
     under_gown(o)
     ice_head(o)
     ice_halo(o)
-    ice_daggers(o)
+    ice_bow(o)
     return o
 
 
@@ -304,22 +296,108 @@ def ice_halo(o):
     halo(o, make, 15, 0.335)
 
 
-def ice_daggers(o):
-    def make(bone, s):
-        rng = np.random.default_rng(17)
-        rows = [0, 0.06, 0.16, 0.36, 0.56, 0.76, 0.90, 1]
+# The longbow, as it stands in her left hand: y up along it, x towards what she aims at, the
+# string behind it. The grip lies below the middle, as in the archery of Japan.
+BOW = dict(top=1.30, foot=-0.72, string=-0.150, bend=(0.14, -0.12))
 
-        def outline(v):
-            w = np.interp(v, [0, 0.06, 0.20, 0.44, 0.76, 0.92, 1.0], [0.011, 0.013, 0.024, 0.032, 0.020, 0.009, 0.0006])
-            return mix(0.072, BLADE, v), -w, w
-        yield haft(LEATHER, -0.062, 0.058, radius=0.0135, rows=6, bone=bone)
-        yield blade_sheet('blade', CRYSTAL, outline, lambda v: np.interp(v, [0, 0.8, 1], [0.0085, 0.0055, 0.0004]), rows=rows, bone=bone, density=1.3)
-        # A rib of steel holds the ice, open like a leaf round its stem.
-        yield solid('rib', EDGE, [(x, yy, z) for yy, w in ((0.060, 0.010), (0.250, 0.0045), (0.330, 0.001)) for x in (-w, w) for z in (-0.0105, 0.0105)], bone=bone, density=1.2)
-        yield solid('guard', STEEL, [(x, yy, z) for x, yy in ((-0.062, 0.092), (-0.022, 0.058), (0.022, 0.058), (0.062, 0.092), (0.018, 0.080), (-0.018, 0.080)) for z in (-0.009, 0.009)] + [(0, 0.070, 0.016), (0, 0.070, -0.016)], bone=bone)
-        yield lathe('ferrule', EDGE, [(-0.078, 0.008), (-0.074, 0.017), (-0.062, 0.017), (-0.058, 0.013)], bone=bone, columns=8)
-        yield crystal('pommel', CRYSTAL, (0, -0.074, 0), (0, -1, 0), 0.042, 0.013, rng=rng, bone=bone)
-    both_hands(o, make)
+
+def stave(y):
+    """The middle line of the bow: out from the hand, back in a long arc, and forward again at the ends."""
+    y = np.asarray(y, float)
+    t = np.clip(np.where(y > 0, y / BOW['top'], y / BOW['foot']), 0, 1)
+    arc = np.where(y > 0, 0.020 * np.sin(t * np.pi) ** 2, 0.012 * np.sin(t * np.pi) ** 2)
+    return arc - 0.176 * t ** 1.55 + 0.026 * ramp(t, 0.86, 1.0) * t
+
+
+def ice_bow(o):
+    origin, across, ahead = off_hand(o)
+    side = np.cross(ahead, across)
+    rng = np.random.default_rng(17)
+
+    def spot(x, y, z=0.0):
+        return origin + ahead * x + across * y + side * z
+    ends = {'top': (float(stave(BOW['top'])), BOW['top']), 'foot': (float(stave(BOW['foot'])), BOW['foot'])}
+    for (name, end), hinge in zip(ends.items(), BOW['bend']):
+        o.body.add_bone(f'limb{name}', 'shield', spot(float(stave(hinge)), hinge), spot(*end))
+        o.body.add_bone(f'cord{name}', f'limb{name}', spot(*end))
+    o.body.add_bone('nock', 'shield', spot(BOW['string'], NOCK), spot(BOW['string'] + 0.1, NOCK))
+
+    def bent(p):
+        """The nearer to its end, the more a limb goes with the string."""
+        y = (p - origin) @ across
+        up = np.clip((y - BOW['bend'][0]) / (BOW['top'] - BOW['bend'][0]), 0, 1) ** 0.85
+        down = np.clip((y - BOW['bend'][1]) / (BOW['foot'] - BOW['bend'][1]), 0, 1) ** 0.85
+        return {'limbtop': up, 'limbfoot': down, 'shield': 1 - up - down}
+
+    def put(part):
+        o.add(set_in(part, origin, across, ahead))
+
+    def size(y):
+        t = np.clip(np.where(y > 0, y / BOW['top'], y / BOW['foot']), 0, 1)
+        return mix(0.0150, 0.0060, t ** 1.2), mix(0.0110, 0.0055, t)  # half as wide, half as deep
+
+    def lath(z0, z1, depth, shift, low, high, name, material, rows, **options):
+        """A long flat strip of the bow, from z0 to z1 of its width."""
+        ring = np.array([(z0, -1), (z1, -1), (z1, 1), (z0, 1), (z0, -1)], float)
+
+        def place(u, v):
+            k = np.clip((u * 4).round().astype(int), 0, 4)
+            y = mix(low, high, v)
+            wide, deep = size(y)
+            return np.stack([stave(y) + deep * (depth * ring[k, 1] + shift), y, wide * ring[k, 0]], -1)
+        put(sheet(name, material, place, 4, rows, crease=30, bone=bent, **options))
+    # Two laths of pale steel with a vein of ice between them that stands out on both sides.
+    for name, low, high, rows in (('stave-top', 0.0, BOW['top'], 22), ('stave-foot', BOW['foot'], 0.0, 14)):
+        lath(-1.0, -0.30, 1.0, 0.0, low, high, name, STEEL, rows, density=1.5)
+        lath(0.30, 1.0, 1.0, 0.0, low, high, name, STEEL, rows, density=1.5)
+        lath(-0.36, 0.36, 1.25, 0.0, low, high, f'{name}-vein', CRYSTAL, rows, density=1.4)
+    # Clasps, closer together near the hand.
+    for k, y in enumerate((0.115, 0.29, 0.50, 0.74, 1.00, -0.100, -0.25, -0.44, -0.60)):
+        wide, deep = (float(v) for v in size(np.array(y)))
+        slope = float(stave(y + 0.01) - stave(y - 0.01)) / 0.02
+        half = 0.011 if k in (0, 5) else 0.007
+        put(solid('clasp', EDGE, [(float(stave(y)) + slope * dy + dx * (deep + 0.0045), y + dy, dz * (wide + 0.0045)) for dy in (-half, half) for dx in (-1, 1) for dz in (-1, 1)], bone=bent))
+    put(haft(LEATHER, -0.085, 0.095, radius=0.0165, rows=8, bone='shield', name='bow-grip'))
+    # The ice has gone on growing: small buds on the back of the upper limb, and a horn at each end.
+    for y, length, lean in ((0.205, 0.060, 0.9), (0.395, 0.050, 1.1), (0.62, 0.042, 1.3), (-0.175, 0.040, -0.9)):
+        put(crystal('bud', CRYSTAL, (float(stave(y)) + 0.006, y, 0), (0.55, lean, 0), length, 0.0085, sides=5, rng=rng, bone=bent))
+    for sign, (x, y) in ((1, ends['top']), (-1, ends['foot'])):
+        put(crystal('horn', CRYSTAL, (x - 0.004, y - sign * 0.030, 0), (0.42, sign, 0), 0.105 if sign > 0 else 0.075, 0.0105, sides=6, rng=rng, bone=f'limb{"top" if sign > 0 else "foot"}'))
+    # The string: three rings, so each half of it is always straight.
+    knots = [(ends['foot'][0], BOW['foot'], 'cordfoot'), (BOW['string'], NOCK, 'nock'), (ends['top'][0], BOW['top'], 'cordtop')]
+
+    def cord(u, v):
+        k = np.clip((v * 2).round().astype(int), 0, 2)
+        x, y = np.array([n[0] for n in knots])[k], np.array([n[1] for n in knots])[k]
+        return np.stack([x + CORD * np.cos(u * TAU), y, CORD * np.sin(u * TAU)], -1)
+
+    def tied(p):
+        y = (p - origin) @ across
+        return {name: (np.abs(y - at) < 0.02).astype(float) for _, at, name in knots}
+    put(sheet('cord', ice.EDGE, cord, 4, 2, bone=tied, crease=180, density=0.6))
+    ice_arrow(o)
+
+
+NOCK, CORD, ARROW = 0.060, 0.0030, (-0.045, 0.965)  # where the arrow sits on the string; the ends of an arrow in the fist
+
+
+def ice_arrow(o):
+    """One long arrow in the right hand, its point where the thumb points."""
+    origin, across, ahead = main_hand(o)
+    tail, tip = ARROW
+    o.body.add_bone('arrow', 'weapon', origin + across * tail, origin + across * tip)
+    rng = np.random.default_rng(5)
+
+    def put(part):
+        o.add(set_in(part, origin, across, ahead))
+    put(lathe('arrow-shaft', STEEL, [(tail, 0.0050), (tail + 0.02, 0.0062), (0.45, 0.0066), (tip - 0.13, 0.0050)], columns=6, bone='arrow', density=1.4))
+    put(crystal('arrow-head', CRYSTAL, (0, tip - 0.150, 0), (0, 1, 0), 0.150, 0.0165, depth=0.0095, sides=6, shoulder=0.30, rng=rng, bone='arrow', density=1.6))
+    # Three vanes, cut long and low like the wing of a swift.
+    for k in range(3):
+        a = k / 3 * TAU + 0.5
+        out = np.array([np.cos(a), 0, np.sin(a)])
+        flat = np.array([-np.sin(a), 0, np.cos(a)]) * 0.0013
+        put(solid('arrow-vane', 'frostglass', [np.array([0, y, 0]) + out * r + flat * s for y, r in ((tail + 0.035, 0.004), (tail + 0.028, 0.030), (tail + 0.055, 0.034), (tail + 0.190, 0.006)) for s in (-1, 1)], bone='arrow', density=1.2))
 
 
 # ---------- Volcano ----------
@@ -339,7 +417,7 @@ def build_volcano(body):
     under_gown(o)
     volcano_head(o)
     volcano_halo(o)
-    volcano_daggers(o)
+    volcano_crossbow(o)
     return o
 
 
@@ -482,25 +560,62 @@ def volcano_halo(o):
     halo(o, make, 19, 0.330, half=122)
 
 
-def volcano_daggers(o):
-    def make(bone, s):
-        rng = np.random.default_rng(19)
-        rows = [0, 0.08, 0.2, 0.34, 0.48, 0.62, 0.76, 0.88, 1]
+def volcano_crossbow(o):
+    """A short crossbow that loads itself. y along the pistol grip, x the way it shoots."""
+    origin, across, ahead = main_hand(o)
+    rng = np.random.default_rng(29)
+    o.body.add_bone('slide', 'weapon', origin + ahead * 0.06 + across * 0.150, origin + ahead * 0.36 + across * 0.150)
 
-        def outline(v):
-            # Bent forward like a claw; the outer edge is chipped.
-            bend = 0.085 * v ** 2.2 - 0.022 * np.sin(v * np.pi)
-            w = np.interp(v, [0, 0.08, 0.34, 0.62, 0.88, 1.0], [0.013, 0.019, 0.027, 0.025, 0.014, 0.0006])
-            return mix(0.066, BLADE, v), bend - w * (1 + 0.16 * np.sin(v * 33)), bend + w
-        yield haft(LEATHER, -0.062, 0.058, radius=0.0138, rows=6, bone=bone)
-        yield blade_sheet('blade', OBSIDIAN, outline, lambda v: np.interp(v, [0, 0.8, 1], [0.0100, 0.0065, 0.0005]), rows=rows, bone=bone, density=1.3)
-        # A vein of fire along the back of the blade.
-        yield solid('core', LAVA, [(x, yy, z) for x, yy, w in ((-0.012, 0.070, 0.006), (-0.022, 0.190, 0.005), (-0.010, 0.330, 0.002)) for z in (-0.0118, 0.0118) for x in (x - w, x + w)], bone=bone, density=1.2)
-        yield solid('guard', IRON, [(x, yy, z) for x, yy in ((-0.040, 0.046), (-0.052, 0.074), (0.030, 0.084), (0.058, 0.062), (0.020, 0.048)) for z in (-0.012, 0.012)], bone=bone)
-        yield shard('spur', OBSIDIAN, (0.040, 0.066, 0), (1, 0.75, 0), 0.052, 0.014, 0.010, side=(0, 0, 1), rng=rng, bone=bone)
-        yield lathe('ferrule', IRON, [(-0.080, 0.009), (-0.076, 0.018), (-0.060, 0.018), (-0.056, 0.013)], bone=bone, columns=8)
-        yield shard('pommel', ROCK, (0, -0.074, 0), (0.2, -1, 0), 0.050, 0.017, 0.014, side=(1, 0, 0), rng=rng, bone=bone)
-    both_hands(o, make)
+    def put(part):
+        o.add(set_in(part, origin, across, ahead))
+    line = 0.112  # how high the bolts leave
+    put(haft(LEATHER, -0.066, 0.070, radius=0.0150, rows=7))
+    put(shard('pommel', ROCK, (0, -0.062, 0), (-0.25, -1, 0), 0.050, 0.020, 0.017, side=(1, 0, 0), rng=rng, bone='weapon'))
+    # The stock: a beam of basalt in an iron cradle, with a spur over the wrist.
+    put(solid('stock', ROCK, [(x, y, z) for x, low, high, w in ((-0.130, 0.076, 0.098, 0.012), (-0.060, 0.060, 0.112, 0.020), (0.120, 0.058, 0.106, 0.022), (0.330, 0.074, 0.102, 0.014)) for y in (low, high) for z in (-w, w)], bone='weapon', density=1.4))
+    put(solid('cradle', IRON, [(x, y, z) for x, y, w in ((0.045, 0.044, 0.014), (0.045, 0.074, 0.027), (0.235, 0.048, 0.012), (0.235, 0.080, 0.024), (0.300, 0.078, 0.018)) for z in (-w, w)], bone='weapon', density=1.4))
+    put(solid('heel', IRON, [(x, y, z) for x, y, w in ((-0.205, 0.062, 0.007), (-0.190, 0.118, 0.010), (-0.115, 0.074, 0.016), (-0.115, 0.102, 0.016)) for z in (-w, w)], bone='weapon'))
+    put(solid('trigger-guard', IRON, [(x, y, z) for x, y in ((0.026, 0.040), (0.034, 0.060), (0.066, 0.054), (0.054, 0.030)) for z in (-0.006, 0.006)], bone='weapon'))
+    put(haft(LEATHER, -0.060, 0.050, radius=0.0145, rows=6, name='fore-grip'))
+    o.parts[-1].verts = o.parts[-1].verts + ahead * 0.262
+    # The bow itself: two horns of dark steel, swept back, each with a vein of fire.
+    for s in (-1, 1):
+        points = []
+        for x, z, deep, high in ((0.318, 0.000, 0.017, 0.013), (0.322, 0.075, 0.016, 0.012), (0.288, 0.165, 0.012, 0.010), (0.205, 0.245, 0.006, 0.006)):
+            points.append((x, z, deep, high))
+
+        def horn(u, v, s=s, points=points):
+            k = np.clip((u * 4).round().astype(int), 0, 4)
+            ring = np.array([(1, 0), (0, 1), (-1, 0), (0, -1), (1, 0)], float)[k]
+            at = np.linspace(0, 1, len(points))
+            x, z, deep, high = (np.interp(v, at, column) for column in np.array(points).T)
+            return np.stack([x + ring[..., 0] * deep, line - 0.012 + ring[..., 1] * high * (1 + 0.2 * np.sin(v * 21)), s * z], -1)
+        put(sheet('prod', IRON, horn, 4, 9, flip=s < 0, crease=24, bone='weapon', density=1.5))
+        put(solid('prod-core', LAVA, [(x + 0.0165 * k, line - 0.012 + dy, s * z) for x, z, k in ((0.322, 0.050, 1.0), (0.314, 0.110, 0.9), (0.290, 0.165, 0.72)) for dy in (-0.0032, 0.0032)] + [(0.300, line - 0.012, s * 0.10)], bone='weapon', density=1.2))
+        put(shard('prod-claw', OBSIDIAN, (0.212, line - 0.012, s * 0.238), (-0.55, 0.10, s), 0.052, 0.010, 0.008, side=(0, 1, 0), rng=rng, bone='weapon'))
+
+    # The string runs from horn to horn over the slide and goes back with it.
+    def cord(u, v):
+        k = np.clip((v * 2).round().astype(int), 0, 2)
+        x, z = np.array([0.208, 0.165, 0.208])[k], np.array([-0.240, 0, 0.240])[k]
+        return np.stack([x + 0.0032 * np.cos(u * TAU), line + 0.002 + 0.0032 * np.sin(u * TAU), z], -1)
+
+    def tied(p):
+        out = np.abs((p - origin) @ np.cross(ahead, across)) < 0.05
+        return {'slide': out.astype(float), 'weapon': 1.0 - out}
+    put(sheet('cord', LAVA, cord, 4, 2, bone=tied, crease=180, density=0.6))
+    # The magazine: seven columns of basalt side by side, each with a bolt that glows in its mouth.
+    pitch = 0.0300
+    for k in range(7):
+        a = k / 6 * TAU
+        y, z = (line + 0.062, 0.0) if k == 6 else (line + 0.062 + pitch * np.sin(a), pitch * np.cos(a))
+        back, front = 0.012 + rng.uniform(-0.014, 0.014), 0.250 + rng.uniform(-0.024, 0.024)
+        ring = [((i + 0.5) / 6 * TAU) for i in range(6)]
+        put(solid('hive', ROCK, [(x, y + r * np.sin(b), z + r * np.cos(b)) for x, r in ((back, 0.0135), (back + 0.012, 0.0166), (front, 0.0166)) for b in ring], bone='slide', density=1.2))
+        put(solid('hive-ember', LAVA, [(front + dx, y + r * np.sin(b), z + r * np.cos(b)) for dx, r in ((0.0004, 0.0098), (0.0170, 0.0030)) for b in ring[::2]], bone='slide', density=1.2))
+    put(solid('hive-band', IRON, [(x, line + 0.062 + 0.052 * np.sin(b), 0.052 * np.cos(b)) for x in (0.060, 0.084) for b in [i / 6 * TAU for i in range(6)]], bone='slide', density=1.2))
+    put(solid('bolt-rest', LAVA, [(x, line + dy, dz) for x in (0.130, 0.372) for dy in (-0.0045, 0.0045) for dz in (-0.0045, 0.0045)] + [(0.392, line, 0)], bone='weapon', density=1.2))
+    off_hand(o)
 
 
 __all__ = ['build_ice', 'build_volcano']

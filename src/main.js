@@ -2,11 +2,20 @@ import { createGame } from './core/game.js';
 import { createBoardView } from './core/boardView.js';
 import { createUI } from './core/ui.js';
 import { createAIClient } from './core/ai/client.js';
-import { loadGameChoice, loadGraphics, nextGraphics, saveGameChoice, saveGraphics } from './core/settings.js';
+import {
+  loadGameChoice,
+  loadGraphics,
+  loadPieceSymbols,
+  nextGraphics,
+  saveGameChoice,
+  saveGraphics,
+  savePieceSymbols,
+} from './core/settings.js';
 import { createSound } from './core/sound.js';
 import { createFightDirector } from './fights/index.js';
 
 const canvas = document.getElementById('board-canvas');
+const stage = canvas.parentElement;
 // While working on the game, a position can be given in the address: ?fen=…
 const game = createGame(import.meta.env.DEV ? new URLSearchParams(location.search).get('fen') ?? undefined : undefined);
 const aiClient = createAIClient();
@@ -21,6 +30,7 @@ let fightActive = false;
 let fastMode = false;
 let loading = true;
 let graphics = loadGraphics();
+let pieceSymbols = loadPieceSymbols();
 
 let gameMode = savedChoice.mode;
 let computerLevel = savedChoice.level;
@@ -30,12 +40,14 @@ let computerColor = null;
 let aiThinking = false;
 let aiError = null;
 let newGameDialogOpen = false;
+let menuOpen = false;
 let searchGeneration = 0;
 
 const boardView = createBoardView({
   canvas,
   onSquareClick: handleSquareClick,
   graphics,
+  pieceSymbols,
 });
 
 const director = createFightDirector({
@@ -61,8 +73,63 @@ const ui = createUI({
   onToggleFastMode: handleToggleFastMode,
   onToggleSound: handleToggleSound,
   onChangeGraphics: handleChangeGraphics,
+  onResetView: handleResetView,
+  onTogglePieceSymbols: handleTogglePieceSymbols,
   onRetryAI: handleRetryAI,
+  onMenuOpenChange: handleMenuOpenChange,
 });
+
+function measureViewInsets() {
+  if (!stage || !ui.isPhoneLayout()) {
+    return { top: 0, right: 0, bottom: 0, left: 0 };
+  }
+  const stageRect = stage.getBoundingClientRect();
+  if (stageRect.width <= 0 || stageRect.height <= 0) {
+    return { top: 0, right: 0, bottom: 0, left: 0 };
+  }
+  const isShortLandscape =
+    stageRect.height <= 540 && stageRect.width > stageRect.height;
+
+  const insets = { top: 0, right: 0, bottom: 0, left: 0 };
+  const hud = document.getElementById('mobile-hud');
+  const lastMove = document.getElementById('btn-last-move');
+  const actions = document.getElementById('mobile-actions');
+
+  const rectOf = (el) => {
+    if (!el || el.hidden) return null;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 ? r : null;
+  };
+
+  const hudRect = rectOf(hud);
+  const lastRect = rectOf(lastMove);
+  const actionsRect = rectOf(actions);
+
+  if (isShortLandscape) {
+    if (hudRect) insets.left = Math.max(insets.left, hudRect.right - stageRect.left);
+    if (lastRect) insets.left = Math.max(insets.left, lastRect.right - stageRect.left);
+    if (actionsRect) insets.right = Math.max(insets.right, stageRect.right - actionsRect.left);
+  } else {
+    if (hudRect) insets.top = Math.max(insets.top, hudRect.bottom - stageRect.top);
+    if (lastRect) insets.bottom = Math.max(insets.bottom, stageRect.bottom - lastRect.top);
+    if (actionsRect) insets.bottom = Math.max(insets.bottom, stageRect.bottom - actionsRect.top);
+  }
+  return insets;
+}
+
+let insetRaf = null;
+function scheduleInsetSync() {
+  if (insetRaf !== null) return;
+  insetRaf = window.requestAnimationFrame(() => {
+    insetRaf = null;
+    boardView.setViewInsets(measureViewInsets());
+  });
+}
+
+function handleMenuOpenChange(open) {
+  menuOpen = Boolean(open);
+  boardView.cancelPendingPointer();
+}
 
 function isComputerTurn() {
   return (
@@ -106,6 +173,7 @@ function syncUI() {
   ui.updateStatus(game.status(), {
     mode: gameMode,
     level: computerLevel,
+    playerColor,
     computerColor,
     aiThinking,
     aiError,
@@ -118,10 +186,12 @@ function syncUI() {
     fastMode,
     soundMuted: sound.isMuted(),
     graphics,
+    pieceSymbols,
     loading,
     aiThinking,
     aiError,
   });
+  scheduleInsetSync();
 }
 
 function syncAll() {
@@ -283,7 +353,7 @@ async function executeMove(moveInput) {
 }
 
 async function handleSquareClick(clicked, groundSquare) {
-  if (animating || loading || aiThinking || newGameDialogOpen) return;
+  if (animating || loading || aiThinking || newGameDialogOpen || menuOpen) return;
   if (game.status().isGameOver) return;
   if (isComputerTurn()) return;
 
@@ -314,6 +384,7 @@ async function handleSquareClick(clicked, groundSquare) {
           loading ||
           aiThinking ||
           newGameDialogOpen ||
+          menuOpen ||
           isComputerTurn()
         ) {
           return;
@@ -386,11 +457,9 @@ async function openNewGameDialog({ isStartScreen = false } = {}) {
           : 'b'
         : choice.side;
     computerColor = playerColor === 'w' ? 'b' : 'w';
-    boardView.setFlipped(playerColor === 'b');
   } else {
     playerColor = 'w';
     computerColor = null;
-    boardView.setFlipped(false);
   }
 
   if (!isStartScreen || game.history().length > 0) {
@@ -398,6 +467,17 @@ async function openNewGameDialog({ isStartScreen = false } = {}) {
     boardView.syncFromBoard(game.board());
   }
   syncAll();
+  boardView.setViewInsets(measureViewInsets());
+
+  if (gameMode === 'computer') {
+    boardView.setPlayerEdge(playerColor);
+    boardView.setFlipped(playerColor === 'b');
+    ui.showStartToast(playerColor);
+  } else {
+    boardView.setPlayerEdge(null);
+    boardView.setFlipped(false);
+    ui.hideStartToast();
+  }
   maybeStartComputerMove();
 }
 
@@ -444,6 +524,17 @@ function handleFlipBoard() {
   boardView.setFlipped(!boardView.isFlipped());
 }
 
+function handleResetView() {
+  boardView.resetView();
+}
+
+function handleTogglePieceSymbols() {
+  pieceSymbols = !pieceSymbols;
+  savePieceSymbols(pieceSymbols);
+  boardView.setPieceSymbols(pieceSymbols);
+  syncUI();
+}
+
 function handleSkipFight() {
   if (!fightActive) return;
   try {
@@ -475,11 +566,19 @@ function handleChangeGraphics() {
   syncUI();
 }
 
+window.addEventListener('resize', scheduleInsetSync);
+window.addEventListener('orientationchange', scheduleInsetSync);
 window.addEventListener('beforeunload', () => {
+  if (insetRaf !== null) {
+    window.cancelAnimationFrame(insetRaf);
+    insetRaf = null;
+  }
   aiClient.dispose();
 });
 
 async function init() {
+  boardView.setPlayerEdge(gameMode === 'computer' ? playerColor : null);
+  boardView.setViewInsets(measureViewInsets());
   syncAll();
   // Someone who has the models already should not see a flash of a banner.
   let quiet = true;

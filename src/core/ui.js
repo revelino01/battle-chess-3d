@@ -1,114 +1,48 @@
 import { failed } from '../models/notice.js';
+import {
+  LEVEL_LABELS,
+  formatLastMove,
+  formatModeSubtitle,
+  formatSideBadges,
+  formatStartToast,
+  formatStatus,
+} from './status.js';
 
 const WHITE_GLYPHS = { q: '♕', r: '♖', b: '♗', n: '♘' };
 const BLACK_GLYPHS = { q: '♛', r: '♜', b: '♝', n: '♞' };
 
 const GRAPHICS_LABELS = { auto: 'Auto', high: 'High', low: 'Low' };
+const PHONE_MEDIA_QUERY = '(max-width: 899px), (max-height: 540px) and (orientation: landscape)';
+const START_TOAST_MS = 2200;
 
-const LEVEL_LABELS = {
-  easy: 'Easy',
-  medium: 'Medium',
-  hard: 'Hard',
-};
-
-function colorLabel(color) {
-  return color === 'w' ? 'White (Ice)' : 'Black (Volcano)';
+function isFullscreenSupported(doc = document) {
+  const root = doc?.documentElement;
+  if (!doc || !root) return false;
+  return Boolean(
+    (doc.fullscreenEnabled || doc.webkitFullscreenEnabled) &&
+      (typeof root.requestFullscreen === 'function' ||
+        typeof root.webkitRequestFullscreen === 'function'),
+  );
 }
 
-function formatStatus(status, options = {}) {
-  const {
-    mode = 'two-player',
-    computerColor = null,
-    aiThinking = false,
-    aiError = null,
-  } = options;
+function isFullscreenActive(doc = document) {
+  return Boolean(doc?.fullscreenElement || doc?.webkitFullscreenElement);
+}
 
-  if (status.isCheckmate) {
-    return {
-      turn: 'Game over',
-      message: `Checkmate — ${colorLabel(status.winner)} wins`,
-      badge: `Checkmate · ${colorLabel(status.winner)}`,
-      tone: 'gameover',
-    };
+function applyBadgeElement(container, textEl, srEl, info) {
+  if (!container || !textEl) return;
+  textEl.textContent = info.text;
+  container.classList.toggle('is-active', info.active);
+  container.classList.toggle('is-ice', info.color === 'w');
+  container.classList.toggle('is-volcano', info.color === 'b');
+  if (info.active) {
+    container.setAttribute('aria-current', 'true');
+  } else {
+    container.removeAttribute('aria-current');
   }
-  if (status.isStalemate) {
-    return {
-      turn: 'Game over',
-      message: 'Draw by stalemate',
-      badge: 'Stalemate',
-      tone: 'gameover',
-    };
+  if (srEl) {
+    srEl.textContent = info.active ? ' (to move)' : '';
   }
-  if (status.isInsufficientMaterial) {
-    return {
-      turn: 'Game over',
-      message: 'Draw — insufficient material',
-      badge: 'Draw · Material',
-      tone: 'gameover',
-    };
-  }
-  if (status.isThreefoldRepetition) {
-    return {
-      turn: 'Game over',
-      message: 'Draw by threefold repetition',
-      badge: 'Draw · Repetition',
-      tone: 'gameover',
-    };
-  }
-  if (status.isDrawByFiftyMoves) {
-    return {
-      turn: 'Game over',
-      message: 'Draw by fifty-move rule',
-      badge: 'Draw · 50 moves',
-      tone: 'gameover',
-    };
-  }
-  if (status.isDraw) {
-    return {
-      turn: 'Game over',
-      message: 'Draw',
-      badge: 'Draw',
-      tone: 'gameover',
-    };
-  }
-
-  const isComputerTurn = mode === 'computer' && status.turn === computerColor;
-
-  if (aiError && isComputerTurn) {
-    return {
-      turn: `${colorLabel(status.turn)} to move`,
-      message: `${aiError} Retry or start a new game.`,
-      badge: 'AI failed',
-      tone: 'error',
-    };
-  }
-
-  if (aiThinking && isComputerTurn) {
-    return {
-      turn: 'Computer is thinking...',
-      message: status.isCheck
-        ? `${colorLabel(status.turn)} is in check · Computer is thinking...`
-        : 'Computer is thinking...',
-      badge: status.isCheck ? 'Check' : '',
-      tone: 'thinking',
-    };
-  }
-
-  const turnText = `${colorLabel(status.turn)} to move`;
-  if (status.isCheck) {
-    return {
-      turn: turnText,
-      message: `${colorLabel(status.turn)} is in check`,
-      badge: 'Check',
-      tone: 'check',
-    };
-  }
-  return {
-    turn: turnText,
-    message: isComputerTurn ? 'Computer turn' : 'Click a piece to see legal moves',
-    badge: '',
-    tone: 'normal',
-  };
 }
 
 export function createUI({
@@ -119,20 +53,53 @@ export function createUI({
   onToggleFastMode,
   onToggleSound,
   onChangeGraphics,
+  onResetView,
+  onTogglePieceSymbols,
   onRetryAI,
+  onMenuOpenChange,
 }) {
   const loadingBanner = document.getElementById('loading-banner');
   const loadingText = document.getElementById('loading-text');
   const loadingFill = document.getElementById('loading-fill');
+  const sideToast = document.getElementById('side-toast');
+
+  const panelTitle = document.getElementById('panel-title');
   const modeSubtitle = document.getElementById('mode-subtitle');
   const statusCard = document.querySelector('.status-card');
   const turnDot = document.getElementById('turn-dot');
   const turnText = document.getElementById('turn-text');
   const statusText = document.getElementById('status-text');
 
+  const desktopSideBadges = document.getElementById('desktop-side-badges');
+  const desktopBadgeYou = document.getElementById('desktop-badge-you');
+  const desktopBadgeYouText = document.getElementById('desktop-badge-you-text');
+  const desktopBadgeYouSr = document.getElementById('desktop-badge-you-sr');
+  const desktopBadgeComputer = document.getElementById('desktop-badge-computer');
+  const desktopBadgeComputerText = document.getElementById('desktop-badge-computer-text');
+  const desktopBadgeComputerSr = document.getElementById('desktop-badge-computer-sr');
+
+  const mobileSideBadges = document.getElementById('mobile-side-badges');
+  const mobileBadgeYou = document.getElementById('mobile-badge-you');
+  const mobileBadgeYouText = document.getElementById('mobile-badge-you-text');
+  const mobileBadgeYouSr = document.getElementById('mobile-badge-you-sr');
+  const mobileBadgeComputer = document.getElementById('mobile-badge-computer');
+  const mobileBadgeComputerText = document.getElementById('mobile-badge-computer-text');
+  const mobileBadgeComputerSr = document.getElementById('mobile-badge-computer-sr');
+
   const mobileTurnDot = document.getElementById('mobile-turn-dot');
   const mobileTurnText = document.getElementById('mobile-turn-text');
   const mobileStatusBadge = document.getElementById('mobile-status-badge');
+  const btnMobileRetry = document.getElementById('btn-mobile-retry');
+
+  const btnLastMove = document.getElementById('btn-last-move');
+  const lastMoveText = document.getElementById('last-move-text');
+  const btnMobileUndo = document.getElementById('btn-mobile-undo');
+  const btnMobileFlip = document.getElementById('btn-mobile-flip');
+  const btnMobileSkip = document.getElementById('btn-mobile-skip');
+  const btnMenu = document.getElementById('btn-menu');
+  const btnMenuClose = document.getElementById('btn-menu-close');
+  const menuSheet = document.getElementById('menu-sheet');
+  const sheetBackdrop = document.getElementById('sheet-backdrop');
 
   const btnNewGame = document.getElementById('btn-new-game');
   const btnUndo = document.getElementById('btn-undo');
@@ -142,6 +109,10 @@ export function createUI({
   const btnFast = document.getElementById('btn-fast');
   const btnSound = document.getElementById('btn-sound');
   const btnGraphics = document.getElementById('btn-graphics');
+  const btnResetView = document.getElementById('btn-reset-view');
+  const btnSymbols = document.getElementById('btn-symbols');
+  const btnFullscreen = document.getElementById('btn-fullscreen');
+  const fullscreenLabel = document.getElementById('fullscreen-label');
 
   const moveCount = document.getElementById('move-count');
   const moveList = document.getElementById('move-list');
@@ -160,14 +131,8 @@ export function createUI({
   const promoButtons = [...promoModal.querySelectorAll('.promo-btn')];
   const promoGlyphs = [...promoModal.querySelectorAll('.promo-glyph')];
 
-  btnNewGame.addEventListener('click', onNewGame);
-  btnUndo.addEventListener('click', onUndo);
-  btnFlip.addEventListener('click', onFlipBoard);
-  btnSkip.addEventListener('click', onSkipFight);
-  btnRetry.addEventListener('click', onRetryAI);
-  btnFast.addEventListener('click', onToggleFastMode);
-  btnSound?.addEventListener('click', onToggleSound);
-  btnGraphics?.addEventListener('click', onChangeGraphics);
+  const phoneMql = window.matchMedia?.(PHONE_MEDIA_QUERY) ?? null;
+  const fullscreenSupported = isFullscreenSupported(document);
 
   let pendingPromoResolve = null;
   let pendingNewGameResolve = null;
@@ -175,6 +140,212 @@ export function createUI({
   let draftMode = 'computer';
   let draftLevel = 'medium';
   let draftSide = 'w';
+
+  let menuOpen = false;
+  let menuTrigger = null;
+  let menuTokenCounter = 0;
+  let activeMenuToken = null;
+  let toastTimer = null;
+
+  function isPhoneLayout() {
+    if (phoneMql) return phoneMql.matches;
+    return (
+      window.innerWidth <= 899 ||
+      (window.innerHeight <= 540 && window.innerWidth > window.innerHeight)
+    );
+  }
+
+  function syncFullscreenButton() {
+    if (!btnFullscreen) return;
+    btnFullscreen.hidden = !fullscreenSupported;
+    btnSymbols?.classList.toggle('btn-span-full', !fullscreenSupported);
+    if (!fullscreenSupported) return;
+    const active = isFullscreenActive(document);
+    btnFullscreen.setAttribute('aria-pressed', String(active));
+    if (fullscreenLabel) {
+      fullscreenLabel.textContent = active ? 'Exit fullscreen' : 'Fullscreen';
+    }
+    btnFullscreen.setAttribute(
+      'aria-label',
+      active ? 'Exit fullscreen' : 'Enter fullscreen',
+    );
+  }
+
+  async function handleFullscreenToggle() {
+    if (!fullscreenSupported) return;
+    try {
+      if (isFullscreenActive(document)) {
+        if (typeof document.exitFullscreen === 'function') {
+          await document.exitFullscreen();
+        } else if (typeof document.webkitExitFullscreen === 'function') {
+          await document.webkitExitFullscreen();
+        }
+      } else {
+        const root = document.documentElement;
+        if (typeof root.requestFullscreen === 'function') {
+          await root.requestFullscreen();
+        } else if (typeof root.webkitRequestFullscreen === 'function') {
+          await root.webkitRequestFullscreen();
+        }
+      }
+    } catch (err) {
+      console.warn('Fullscreen request failed:', err);
+    } finally {
+      syncFullscreenButton();
+    }
+  }
+
+  function applyLayoutMode() {
+    const phone = isPhoneLayout();
+    if (phone) {
+      if (panelTitle) panelTitle.textContent = 'Menu';
+      if (!menuOpen) {
+        menuSheet.hidden = true;
+        sheetBackdrop.hidden = true;
+        menuSheet.removeAttribute('role');
+        menuSheet.removeAttribute('aria-modal');
+        menuSheet.removeAttribute('aria-labelledby');
+        menuSheet.setAttribute('aria-label', 'Game menu');
+        btnMenu?.setAttribute('aria-expanded', 'false');
+      }
+    } else {
+      if (menuOpen) {
+        closeMenu({ restoreFocus: false });
+      }
+      if (panelTitle) panelTitle.textContent = 'Battle Chess 3D';
+      menuSheet.hidden = false;
+      sheetBackdrop.hidden = true;
+      menuSheet.removeAttribute('role');
+      menuSheet.removeAttribute('aria-modal');
+      menuSheet.removeAttribute('aria-labelledby');
+      menuSheet.setAttribute('aria-label', 'Game controls and moves');
+      btnMenu?.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function openMenu({ trigger = btnMenu, focusMoves = false } = {}) {
+    if (!isPhoneLayout() || menuOpen) return;
+    menuOpen = true;
+    menuTrigger = trigger ?? btnMenu;
+    menuTokenCounter += 1;
+    activeMenuToken = menuTokenCounter;
+
+    try {
+      window.history?.pushState({ ...(window.history.state ?? {}), battleChessSheet: activeMenuToken }, '');
+    } catch {
+      activeMenuToken = null;
+    }
+
+    menuSheet.hidden = false;
+    sheetBackdrop.hidden = false;
+    menuSheet.setAttribute('role', 'dialog');
+    menuSheet.setAttribute('aria-modal', 'true');
+    menuSheet.setAttribute('aria-labelledby', 'panel-title');
+    menuSheet.removeAttribute('aria-label');
+    btnMenu?.setAttribute('aria-expanded', 'true');
+    onMenuOpenChange?.(true);
+
+    if (focusMoves && moveList) {
+      moveList.scrollTop = moveList.scrollHeight;
+      moveList.focus({ preventScroll: false });
+      moveList.scrollIntoView?.({ block: 'nearest' });
+    } else {
+      btnMenuClose?.focus();
+    }
+  }
+
+  function closeMenu({ fromHistory = false, restoreFocus = true } = {}) {
+    if (!menuOpen) return;
+    const token = activeMenuToken;
+    const trigger = menuTrigger;
+
+    menuOpen = false;
+    activeMenuToken = null;
+    menuTrigger = null;
+
+    menuSheet.hidden = true;
+    sheetBackdrop.hidden = true;
+    menuSheet.removeAttribute('role');
+    menuSheet.removeAttribute('aria-modal');
+    menuSheet.removeAttribute('aria-labelledby');
+    menuSheet.setAttribute('aria-label', 'Game menu');
+    btnMenu?.setAttribute('aria-expanded', 'false');
+    onMenuOpenChange?.(false);
+
+    if (!fromHistory && token !== null) {
+      try {
+        if (window.history?.state?.battleChessSheet === token) {
+          window.history.back();
+        }
+      } catch {
+        // Ignore history errors in restricted contexts
+      }
+    }
+
+    if (restoreFocus && trigger && trigger.isConnected && isPhoneLayout()) {
+      trigger.focus();
+    }
+  }
+
+  // Stop closing taps on the backdrop from leaking through to the canvas.
+  const stopBackdropPointer = (event) => {
+    event.stopPropagation();
+  };
+  sheetBackdrop?.addEventListener('pointerdown', stopBackdropPointer);
+  sheetBackdrop?.addEventListener('pointerup', stopBackdropPointer);
+  sheetBackdrop?.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    closeMenu();
+  });
+
+  btnMenu?.addEventListener('click', () => {
+    if (menuOpen) closeMenu();
+    else openMenu({ trigger: btnMenu, focusMoves: false });
+  });
+  btnMenuClose?.addEventListener('click', () => closeMenu());
+  btnLastMove?.addEventListener('click', () => openMenu({ trigger: btnLastMove, focusMoves: true }));
+
+  btnNewGame.addEventListener('click', () => {
+    if (menuOpen) closeMenu({ restoreFocus: false });
+    onNewGame();
+  });
+  btnUndo.addEventListener('click', onUndo);
+  btnMobileUndo?.addEventListener('click', onUndo);
+  btnFlip.addEventListener('click', onFlipBoard);
+  btnMobileFlip?.addEventListener('click', onFlipBoard);
+  btnSkip.addEventListener('click', onSkipFight);
+  btnMobileSkip?.addEventListener('click', onSkipFight);
+  btnRetry.addEventListener('click', onRetryAI);
+  btnMobileRetry?.addEventListener('click', onRetryAI);
+  btnFast.addEventListener('click', onToggleFastMode);
+  btnSound?.addEventListener('click', onToggleSound);
+  btnGraphics?.addEventListener('click', onChangeGraphics);
+  btnResetView?.addEventListener('click', () => {
+    if (menuOpen) closeMenu({ restoreFocus: true });
+    onResetView?.();
+  });
+  btnSymbols?.addEventListener('click', onTogglePieceSymbols);
+  btnFullscreen?.addEventListener('click', handleFullscreenToggle);
+
+  document.addEventListener('fullscreenchange', syncFullscreenButton);
+  document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
+
+  window.addEventListener('popstate', () => {
+    if (menuOpen && window.history?.state?.battleChessSheet !== activeMenuToken) {
+      closeMenu({ fromHistory: true, restoreFocus: true });
+    }
+  });
+
+  if (phoneMql) {
+    if (typeof phoneMql.addEventListener === 'function') {
+      phoneMql.addEventListener('change', applyLayoutMode);
+    } else if (typeof phoneMql.addListener === 'function') {
+      phoneMql.addListener(applyLayoutMode);
+    }
+  } else {
+    window.addEventListener('resize', applyLayoutMode);
+  }
 
   function syncNewGameDialog() {
     for (const btn of modeButtons) {
@@ -243,6 +414,7 @@ export function createUI({
     side = 'w',
     isStartScreen = false,
   } = {}) {
+    if (menuOpen) closeMenu({ restoreFocus: false });
     if (pendingNewGameResolve) {
       closeNewGame(null);
     }
@@ -280,10 +452,11 @@ export function createUI({
       closePromotion(null);
     }
   });
+
   function trapFocus(container, event) {
     const focusable = [
       ...container.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])'),
-    ].filter((el) => !el.closest('[hidden]'));
+    ].filter((el) => !el.closest('[hidden]') && el.offsetParent !== null);
     if (focusable.length === 0) return;
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -309,9 +482,18 @@ export function createUI({
         }
       } else if (pendingPromoResolve) {
         closePromotion(null);
+      } else if (menuOpen) {
+        event.preventDefault();
+        closeMenu();
       }
-    } else if (event.key === 'Tab' && pendingNewGameResolve) {
-      trapFocus(newGameModal, event);
+    } else if (event.key === 'Tab') {
+      if (pendingNewGameResolve) {
+        trapFocus(newGameModal, event);
+      } else if (pendingPromoResolve) {
+        trapFocus(promoModal, event);
+      } else if (menuOpen) {
+        trapFocus(menuSheet, event);
+      }
     }
   });
 
@@ -334,6 +516,30 @@ export function createUI({
     closePromotion(null);
   }
 
+  function hideStartToast() {
+    if (toastTimer !== null) {
+      window.clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+    if (sideToast) {
+      sideToast.hidden = true;
+      sideToast.textContent = '';
+      sideToast.classList.remove('is-ice', 'is-volcano');
+    }
+  }
+
+  function showStartToast(playerColor) {
+    if (!sideToast) return;
+    hideStartToast();
+    sideToast.textContent = formatStartToast(playerColor);
+    sideToast.classList.toggle('is-ice', playerColor === 'w');
+    sideToast.classList.toggle('is-volcano', playerColor === 'b');
+    sideToast.hidden = false;
+    toastTimer = window.setTimeout(() => {
+      hideStartToast();
+    }, START_TOAST_MS);
+  }
+
   /** progress: 0..1, or null to leave the bar as it is. */
   function setLoading(visible, progress = null) {
     loadingBanner.hidden = !visible;
@@ -350,16 +556,34 @@ export function createUI({
 
   function updateStatus(status, options = {}) {
     const info = formatStatus(status, options);
+    const badges = formatSideBadges(status, options);
     const isWhite = status.turn === 'w';
     const isThinking = info.tone === 'thinking';
 
     if (modeSubtitle) {
-      if (options.mode === 'computer') {
-        const levelLabel = LEVEL_LABELS[options.level] ?? 'Medium';
-        modeSubtitle.textContent = `Vs computer · ${levelLabel}`;
-      } else {
-        modeSubtitle.textContent = 'Local two-player';
-      }
+      modeSubtitle.textContent = formatModeSubtitle(options);
+    }
+
+    if (badges) {
+      if (desktopSideBadges) desktopSideBadges.hidden = false;
+      if (mobileSideBadges) mobileSideBadges.hidden = false;
+      applyBadgeElement(desktopBadgeYou, desktopBadgeYouText, desktopBadgeYouSr, badges.you);
+      applyBadgeElement(
+        desktopBadgeComputer,
+        desktopBadgeComputerText,
+        desktopBadgeComputerSr,
+        badges.computer,
+      );
+      applyBadgeElement(mobileBadgeYou, mobileBadgeYouText, mobileBadgeYouSr, badges.you);
+      applyBadgeElement(
+        mobileBadgeComputer,
+        mobileBadgeComputerText,
+        mobileBadgeComputerSr,
+        badges.computer,
+      );
+    } else {
+      if (desktopSideBadges) desktopSideBadges.hidden = true;
+      if (mobileSideBadges) mobileSideBadges.hidden = true;
     }
 
     turnDot.classList.toggle('is-white', isWhite);
@@ -389,6 +613,12 @@ export function createUI({
   function updateMoveList(moves) {
     moveCount.textContent = String(moves.length);
     moveList.innerHTML = '';
+
+    const summary = formatLastMove(moves);
+    if (lastMoveText) lastMoveText.textContent = summary;
+    if (btnLastMove) {
+      btnLastMove.setAttribute('aria-label', `${summary}. Open move list`);
+    }
 
     if (moves.length === 0) {
       const empty = document.createElement('p');
@@ -436,28 +666,50 @@ export function createUI({
     fastMode,
     soundMuted = false,
     graphics = 'auto',
+    pieceSymbols = false,
     loading,
     aiError = null,
   }) {
-    btnNewGame.disabled = animating || loading;
-    btnUndo.disabled = animating || loading || !canUndo;
+    const newGameDisabled = animating || loading;
+    const undoDisabled = animating || loading || !canUndo;
+
+    btnNewGame.disabled = newGameDisabled;
+    btnUndo.disabled = undoDisabled;
+    if (btnMobileUndo) btnMobileUndo.disabled = undoDisabled;
     btnFlip.disabled = fightActive;
+    if (btnMobileFlip) btnMobileFlip.disabled = fightActive;
     btnSkip.disabled = !fightActive;
+    if (btnMobileSkip) {
+      btnMobileSkip.hidden = !fightActive;
+      btnMobileSkip.disabled = !fightActive;
+    }
     btnRetry.hidden = !aiError;
     btnRetry.disabled = animating || loading;
+    if (btnMobileRetry) {
+      btnMobileRetry.hidden = !aiError;
+      btnMobileRetry.disabled = animating || loading;
+    }
     btnFast.setAttribute('aria-pressed', String(Boolean(fastMode)));
     btnSound?.setAttribute('aria-pressed', String(!soundMuted));
+    btnSymbols?.setAttribute('aria-pressed', String(Boolean(pieceSymbols)));
     if (btnGraphics) btnGraphics.textContent = `Graphics: ${GRAPHICS_LABELS[graphics]}`;
   }
+
+  applyLayoutMode();
+  syncFullscreenButton();
 
   return {
     setLoading,
     showLoadError,
+    showStartToast,
+    hideStartToast,
     updateStatus,
     updateMoveList,
     updateControls,
     chooseNewGame,
     choosePromotion,
     cancelPromotion,
+    isMenuOpen: () => menuOpen,
+    isPhoneLayout,
   };
 }

@@ -8,12 +8,21 @@ import {
   squareToWorld,
   worldToSquare,
 } from './coords.js';
+import { DEFAULT_FOV, computeFramedCamera } from './cameraFrame.js';
 import { BORDER, Land } from './land.js';
+import { createPieceSymbols } from './pieceSymbols.js';
 import { Picture } from './quality.js';
 import { createFallbackPiece, disposeFallbackPiece } from './pieces.js';
 
 const DRAG_THRESHOLD_PX = 6;
 const MAX_FRAME_DELTA = 0.05;
+const FRAME_PADDING_PX = 8;
+const MIN_MAX_DISTANCE = 36;
+
+const EDGE_GLOW_COLORS = Object.freeze({
+  w: Object.freeze({ bar: 0x6ec3ff, halo: 0x4ca8ff }),
+  b: Object.freeze({ bar: 0xff7a3d, halo: 0xff5a1c }),
+});
 
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
@@ -72,13 +81,40 @@ function createSquareFrameGeometry(outer, inner) {
   return geo;
 }
 
-function getDefaultCameraPosition(flipped, aspect) {
-  const zoomScale = aspect < 1 ? Math.min(1.8, 1.08 / Math.max(aspect, 0.56)) : 1;
-  const zSign = flipped ? -1 : 1;
-  return new THREE.Vector3(0, 10.6 * zoomScale, 7.0 * zoomScale * zSign);
+function createEdgeGlowTexture() {
+  const width = 256;
+  const height = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+
+  // Horizontal soft taper along the board edge so corners glow softly without harsh cuts.
+  const img = ctx.createImageData(width, height);
+  const data = img.data;
+  for (let y = 0; y < height; y += 1) {
+    // v = 0 is inner seam touching the board; v = 1 is outer rim edge.
+    const v = y / (height - 1);
+    const vFalloff = (1 - v) ** 1.75;
+    for (let x = 0; x < width; x += 1) {
+      const u = (x / (width - 1)) * 2 - 1;
+      const edgeFade = Math.max(0, Math.min(1, (1 - Math.abs(u)) / 0.14));
+      const alpha = Math.round(vFalloff * edgeFade * edgeFade * (3 - 2 * edgeFade) * 255);
+      const i = (y * width + x) * 4;
+      data[i] = 255;
+      data[i + 1] = 255;
+      data[i + 2] = 255;
+      data[i + 3] = alpha;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
 }
 
-export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
+export function createBoardView({ canvas, onSquareClick, graphics = 'auto', pieceSymbols = false }) {
   const scene = new THREE.Scene();
 
   const renderer = new THREE.WebGLRenderer({
@@ -91,15 +127,15 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
 
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 140);
-  camera.position.copy(getDefaultCameraPosition(false, 1));
+  const camera = new THREE.PerspectiveCamera(DEFAULT_FOV, 1, 0.1, 140);
+  camera.position.set(0, 10.6, 7.0);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.enablePan = false;
   controls.minDistance = 5.0;
-  controls.maxDistance = 24.0;
+  controls.maxDistance = MIN_MAX_DISTANCE;
   controls.minPolarAngle = 0.18;
   controls.maxPolarAngle = Math.PI / 2 - 0.09;
   controls.target.set(0, 0.1, 0);
@@ -171,6 +207,7 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
     );
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, stripY, z);
+    mesh.renderOrder = 1;
     boardGroup.add(mesh);
   };
 
@@ -178,6 +215,58 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
   addStrip(horizStripGeo, northTex, 0, -stripOffset);
   addStrip(vertStripGeo, westTex, -stripOffset, 0);
   addStrip(vertStripGeo, eastTex, stripOffset, 0);
+
+  // Soft glow along the player's own board edge (Vs computer mode), glued in board space.
+  const playerEdgeGroup = new THREE.Group();
+  playerEdgeGroup.name = 'player-edge-glow';
+  playerEdgeGroup.visible = false;
+
+  const edgeBarGeo = track(new THREE.BoxGeometry(BOARD_SIZE + 0.18, 0.024, 0.11));
+  const edgeBarMat = track(
+    new THREE.MeshBasicMaterial({
+      color: EDGE_GLOW_COLORS.w.bar,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    }),
+  );
+  const edgeBar = new THREE.Mesh(edgeBarGeo, edgeBarMat);
+  edgeBar.position.set(0, -0.004, HALF_BOARD + 0.03);
+  edgeBar.renderOrder = 2;
+  edgeBar.raycast = () => {};
+
+  const edgeHaloTex = track(createEdgeGlowTexture());
+  const edgeHaloGeo = track(new THREE.PlaneGeometry(BOARD_SIZE + 1.0, 0.92));
+  edgeHaloGeo.rotateX(-Math.PI / 2);
+  const edgeHaloMat = track(
+    new THREE.MeshBasicMaterial({
+      color: EDGE_GLOW_COLORS.w.halo,
+      map: edgeHaloTex,
+      transparent: true,
+      opacity: 0.62,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  const edgeHalo = new THREE.Mesh(edgeHaloGeo, edgeHaloMat);
+  edgeHalo.position.set(0, -0.013, HALF_BOARD + 0.46);
+  edgeHalo.renderOrder = 0;
+  edgeHalo.raycast = () => {};
+
+  playerEdgeGroup.add(edgeHalo, edgeBar);
+  boardGroup.add(playerEdgeGroup);
+
+  function setPlayerEdge(color) {
+    if (color !== 'w' && color !== 'b') {
+      playerEdgeGroup.visible = false;
+      return;
+    }
+    const palette = EDGE_GLOW_COLORS[color];
+    edgeBarMat.color.setHex(palette.bar);
+    edgeHaloMat.color.setHex(palette.halo);
+    playerEdgeGroup.rotation.y = color === 'b' ? Math.PI : 0;
+    playerEdgeGroup.visible = true;
+  }
 
   // Invisible picking plane flush with y = 0
   const pickPlaneGeo = track(new THREE.PlaneGeometry(BOARD_SIZE, BOARD_SIZE));
@@ -293,6 +382,8 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
   const piecesBySquare = new Map();
   const pieceMeta = new WeakMap();
   const objectToSquare = new WeakMap();
+  const symbols = createPieceSymbols(scene);
+  symbols.setEnabled(pieceSymbols);
   let director = null;
   let frameCallback = null;
 
@@ -308,6 +399,8 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
     placeObjectOnSquare(object, square);
 
     pieceMeta.set(object, {
+      type,
+      color,
       isFallback,
       baseScale: object.scale.clone(),
       baseQuaternion: object.quaternion.clone(),
@@ -315,11 +408,13 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
     objectToSquare.set(object, square);
     piecesBySquare.set(square, object);
     scene.add(object);
+    symbols.attach(object, type, color);
     return object;
   }
 
   function removePieceObject(object) {
     if (!object) return;
+    symbols.detach(object);
     if (object.parent) {
       object.parent.remove(object);
     }
@@ -331,6 +426,7 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
   }
 
   function clearPieces() {
+    symbols.clear();
     for (const object of piecesBySquare.values()) {
       removePieceObject(object);
     }
@@ -421,18 +517,43 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
     }
   }
 
-  // Camera flip animation state
+  // Camera framing & flip animation state
   let flipped = false;
   let cameraFlipTween = null;
   let activeMoveTweens = [];
   let inputLocked = false;
   let captureActive = false;
+  let userMovedCamera = false;
+  let viewportWidth = 1;
+  let viewportHeight = 1;
+  let viewInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 
-  function setFlipped(nextFlipped, { instant = false } = {}) {
-    flipped = Boolean(nextFlipped);
-    const aspect = camera.aspect || 1;
-    const goalPos = getDefaultCameraPosition(flipped, aspect);
-    const goalTarget = new THREE.Vector3(0, 0.1, 0);
+  function getFramedGoal(targetFlipped = flipped) {
+    return computeFramedCamera({
+      width: viewportWidth,
+      height: viewportHeight,
+      flipped: targetFlipped,
+      insets: viewInsets,
+      fov: camera.fov,
+      border: BORDER,
+      padding: FRAME_PADDING_PX,
+    });
+  }
+
+  function syncMaxDistance(framedDistance) {
+    const baseMax = Math.max(MIN_MAX_DISTANCE, framedDistance * 1.25);
+    if (userMovedCamera) {
+      const currentDist = camera.position.distanceTo(controls.target);
+      controls.maxDistance = Math.max(baseMax, currentDist * 1.05);
+    } else {
+      controls.maxDistance = baseMax;
+    }
+  }
+
+  function applyCameraGoal(goal, { instant = false, duration = 0.48 } = {}) {
+    syncMaxDistance(goal.distance);
+    const goalPos = goal.position;
+    const goalTarget = goal.target;
 
     if (instant) {
       cameraFlipTween = null;
@@ -445,9 +566,9 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
     const startOffset = camera.position.clone().sub(controls.target);
     const startTarget = controls.target.clone();
     const startRadius = Math.hypot(startOffset.x, startOffset.z);
-    const endRadius = Math.hypot(goalPos.x, goalPos.z);
+    const endRadius = Math.hypot(goalPos.x - goalTarget.x, goalPos.z - goalTarget.z);
     const startAngle = Math.atan2(startOffset.x, startOffset.z);
-    const endAngle = Math.atan2(goalPos.x, goalPos.z);
+    const endAngle = Math.atan2(goalPos.x - goalTarget.x, goalPos.z - goalTarget.z);
     let deltaAngle = endAngle - startAngle;
     while (deltaAngle > Math.PI) deltaAngle -= Math.PI * 2;
     while (deltaAngle < -Math.PI) deltaAngle += Math.PI * 2;
@@ -457,16 +578,46 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
 
     cameraFlipTween = {
       elapsed: 0,
-      duration: 0.48,
+      duration,
       startAngle,
       deltaAngle,
       startRadius,
       endRadius,
       startY: startOffset.y,
-      endY: goalPos.y,
+      endY: goalPos.y - goalTarget.y,
       startTarget,
-      goalTarget,
+      goalTarget: goalTarget.clone(),
     };
+  }
+
+  function setFlipped(nextFlipped, { instant = false } = {}) {
+    flipped = Boolean(nextFlipped);
+    userMovedCamera = false;
+    applyCameraGoal(getFramedGoal(flipped), { instant, duration: 0.48 });
+  }
+
+  function resetView({ instant = false } = {}) {
+    if (captureActive) return;
+    userMovedCamera = false;
+    applyCameraGoal(getFramedGoal(flipped), { instant, duration: 0.42 });
+  }
+
+  function setViewInsets(nextInsets = {}) {
+    const clean = {
+      top: Number.isFinite(nextInsets.top) ? Math.max(0, Math.round(nextInsets.top)) : 0,
+      right: Number.isFinite(nextInsets.right) ? Math.max(0, Math.round(nextInsets.right)) : 0,
+      bottom: Number.isFinite(nextInsets.bottom) ? Math.max(0, Math.round(nextInsets.bottom)) : 0,
+      left: Number.isFinite(nextInsets.left) ? Math.max(0, Math.round(nextInsets.left)) : 0,
+    };
+    const changed =
+      Math.abs(clean.top - viewInsets.top) >= 2 ||
+      Math.abs(clean.right - viewInsets.right) >= 2 ||
+      Math.abs(clean.bottom - viewInsets.bottom) >= 2 ||
+      Math.abs(clean.left - viewInsets.left) >= 2;
+    viewInsets = clean;
+    if (changed && sizedOnce && !captureActive && !userMovedCamera) {
+      applyCameraGoal(getFramedGoal(flipped), { instant: true });
+    }
   }
 
   function animatePieceTween({ object, from, to, hopHeight, duration }) {
@@ -494,12 +645,16 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
       const rook = piecesBySquare.get(rookFrom);
       if (rook) pieces.push({ type: 'r', color: move.color, object: rook, from: rookFrom, to: rookTo });
     }
+    const movingObjects = pieces.map((p) => p.object);
+    symbols.setMoveHidden(movingObjects, true);
     try {
       await director.playMove({ pieces, promotion: move.promotion });
       return true;
     } catch (err) {
       console.error('Fight director playMove failed:', err);
       return false;
+    } finally {
+      symbols.setMoveHidden(movingObjects, false);
     }
   }
 
@@ -583,6 +738,7 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
       piecesBySquare.delete(move.to);
       spawnPiece(move.promotion, move.color, move.to);
     }
+    symbols.update();
   }
 
   function snapshotCamera() {
@@ -610,6 +766,7 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
     inputLocked = true;
     cameraFlipTween = null;
     controls.enabled = false;
+    symbols.setHidden(true);
   }
 
   function finalizeCapture(move, victimObj, cameraSnapshot, { failed = false } = {}) {
@@ -643,6 +800,8 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
       inputLocked = false;
       controls.enabled = true;
       controls.update();
+      symbols.setHidden(false);
+      symbols.update();
     }
   }
 
@@ -650,11 +809,24 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
     inputLocked = Boolean(locked);
   }
 
+  function cancelPendingPointer() {
+    pointerState = null;
+    activePointers.clear();
+  }
+
   // Pointer click vs orbit drag detection
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
   const activePointers = new Set();
   let pointerState = null;
+  let controlsActive = false;
+  let controlsStartPos = null;
+
+  function markCameraMovedByUser() {
+    if (captureActive || !controls.enabled) return;
+    cameraFlipTween = null;
+    userMovedCamera = true;
+  }
 
   function pickSquare(clientX, clientY) {
     const rect = renderer.domElement.getBoundingClientRect();
@@ -711,11 +883,21 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
   }
 
   function onPointerMove(event) {
+    if (activePointers.size > 1) {
+      markCameraMovedByUser();
+    }
     if (!pointerState || pointerState.pointerId !== event.pointerId) return;
     const dist = Math.hypot(event.clientX - pointerState.startX, event.clientY - pointerState.startY);
     if (dist > pointerState.maxDist) {
       pointerState.maxDist = dist;
     }
+    if (dist > DRAG_THRESHOLD_PX) {
+      markCameraMovedByUser();
+    }
+  }
+
+  function onWheel() {
+    markCameraMovedByUser();
   }
 
   function onPointerUp(event) {
@@ -745,12 +927,26 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
   renderer.domElement.addEventListener('pointermove', onPointerMove);
   renderer.domElement.addEventListener('pointerup', onPointerUp);
   renderer.domElement.addEventListener('pointercancel', onPointerCancel);
+  renderer.domElement.addEventListener('wheel', onWheel, { passive: true });
 
-  // Stop any flip tween if the user manually orbits
+  // Only mark camera as user-moved when the camera actually moves (simple taps fire OrbitControls 'start' too).
   function onControlsStart() {
-    cameraFlipTween = null;
+    controlsActive = true;
+    controlsStartPos = camera.position.clone();
+  }
+  function onControlsChange() {
+    if (!controlsActive || !controlsStartPos || captureActive || cameraFlipTween) return;
+    if (camera.position.distanceTo(controlsStartPos) > 0.05) {
+      userMovedCamera = true;
+    }
+  }
+  function onControlsEnd() {
+    controlsActive = false;
+    controlsStartPos = null;
   }
   controls.addEventListener('start', onControlsStart);
+  controls.addEventListener('change', onControlsChange);
+  controls.addEventListener('end', onControlsEnd);
 
   // Responsive resizing
   let sizedOnce = false;
@@ -777,16 +973,20 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
     const height = parent ? parent.clientHeight : canvas.clientHeight;
     if (width <= 0 || height <= 0) return;
 
-    const prevAspect = camera.aspect;
+    viewportWidth = width;
+    viewportHeight = height;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     picture.resize(width, height);
     director?.resize?.(picture.pixelHeight);
 
-    // On initial mount or significant portrait/landscape flip, keep whole board comfortably framed.
-    if (!sizedOnce || (prevAspect < 1) !== (camera.aspect < 1)) {
+    const goal = getFramedGoal(flipped);
+    syncMaxDistance(goal.distance);
+
+    // Refit on initial mount and on resize/rotation unless the player has moved the camera.
+    if (!sizedOnce || (!captureActive && !userMovedCamera)) {
       if (!captureActive) {
-        setFlipped(flipped, { instant: true });
+        applyCameraGoal(goal, { instant: true });
       }
       sizedOnce = true;
     }
@@ -856,6 +1056,10 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
       checkRingMat.opacity = pulse;
     }
 
+    if (playerEdgeGroup.visible) {
+      edgeHaloMat.opacity = 0.56 + Math.sin(now * 0.0022) * 0.08;
+    }
+
     if (frameCallback) {
       frameCallback(dt);
     }
@@ -864,6 +1068,7 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
       controls.update();
     }
 
+    symbols.update();
     land.update(now / 1000, camera);
     picture.excuse(Boolean(director?.unpacking), real);
     picture.draw(real);
@@ -893,8 +1098,12 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
     renderer.domElement.removeEventListener('pointermove', onPointerMove);
     renderer.domElement.removeEventListener('pointerup', onPointerUp);
     renderer.domElement.removeEventListener('pointercancel', onPointerCancel);
+    renderer.domElement.removeEventListener('wheel', onWheel);
     controls.removeEventListener('start', onControlsStart);
+    controls.removeEventListener('change', onControlsChange);
+    controls.removeEventListener('end', onControlsEnd);
     controls.dispose();
+    symbols.dispose();
     clearPieces();
     director?.dispose?.();
     picture.dispose();
@@ -914,6 +1123,11 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
     syncFromBoard,
     getPieceObject,
     setHighlights,
+    setPlayerEdge,
+    setPieceSymbols: (enabled) => symbols.setEnabled(enabled),
+    setViewInsets,
+    resetView,
+    hasUserMovedCamera: () => userMovedCamera,
     setFlipped,
     isFlipped: () => flipped,
     animateNonCaptureMove,
@@ -922,6 +1136,7 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
     beginCapture,
     finalizeCapture,
     setInputLocked,
+    cancelPendingPointer,
     setGraphics: (setting) => picture.choose(setting),
     forgive: () => picture.forgive(),
     graphicsLevel: () => picture.level.name,

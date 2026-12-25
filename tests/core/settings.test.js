@@ -3,13 +3,16 @@ import {
   DEFAULT_GAME_CHOICE,
   GAME_CHOICE_STORAGE_KEY,
   SOUND_MUTED_STORAGE_KEY,
+  PIECE_SYMBOLS_STORAGE_KEY,
   GRAPHICS_STORAGE_KEY,
   loadGameChoice,
   loadGraphics,
+  loadPieceSymbols,
   loadSoundMuted,
   nextGraphics,
   saveGameChoice,
   saveGraphics,
+  savePieceSymbols,
   saveSoundMuted,
   validateGameChoice,
 } from '../../src/core/settings.js';
@@ -149,5 +152,31 @@ describe('graphics setting', () => {
 
   it('the button goes round all three', () => {
     expect(['auto', 'high', 'low'].map(nextGraphics)).toEqual(['high', 'low', 'auto']);
+  });
+});
+
+describe('piece symbols setting', () => {
+  it('defaults to false and saves/loads validated booleans', () => {
+    expect(loadPieceSymbols(null)).toBe(false);
+    expect(loadPieceSymbols(createMemoryStorage())).toBe(false);
+
+    const storage = createMemoryStorage();
+    expect(savePieceSymbols(true, storage)).toBe(true);
+    expect(loadPieceSymbols(storage)).toBe(true);
+    expect(savePieceSymbols(false, storage)).toBe(true);
+    expect(loadPieceSymbols(storage)).toBe(false);
+
+    expect(loadPieceSymbols(createMemoryStorage({ [PIECE_SYMBOLS_STORAGE_KEY]: '1' }))).toBe(true);
+    expect(loadPieceSymbols(createMemoryStorage({ [PIECE_SYMBOLS_STORAGE_KEY]: '0' }))).toBe(false);
+    expect(loadPieceSymbols(createMemoryStorage({ [PIECE_SYMBOLS_STORAGE_KEY]: 'yes' }))).toBe(false);
+    expect(loadPieceSymbols(createMemoryStorage({ [PIECE_SYMBOLS_STORAGE_KEY]: 'garbage' }))).toBe(false);
+
+    expect(savePieceSymbols('true', storage)).toBe(false);
+    expect(savePieceSymbols(1, storage)).toBe(false);
+    expect(savePieceSymbols(null, storage)).toBe(false);
+
+    const broken = createThrowingStorage();
+    expect(savePieceSymbols(true, broken)).toBe(false);
+    expect(loadPieceSymbols(broken)).toBe(false);
   });
 });

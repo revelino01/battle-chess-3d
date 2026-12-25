@@ -11,38 +11,171 @@
     <div id="app" class="app">
       <main class="stage" aria-label="3D chessboard">
         <canvas id="board-canvas" aria-label="Interactive chessboard"></canvas>
+
         <div id="loading-banner" class="loading-banner" role="status" aria-live="polite" hidden>
           <span id="loading-text">Loading the armies…</span>
           <span class="loading-bar" aria-hidden="true"><span id="loading-fill"></span></span>
         </div>
-        <div id="mobile-hud" class="mobile-hud" aria-live="polite">
-          <div class="turn-pill">
-            <span id="mobile-turn-dot" class="turn-dot is-white" aria-hidden="true"></span>
-            <span id="mobile-turn-text">White (Ice) to move</span>
+
+        <div id="side-toast" class="side-toast" role="status" aria-live="polite" hidden></div>
+
+        <div id="mobile-hud" class="mobile-hud">
+          <div id="mobile-side-badges" class="side-badges side-badges-mobile" hidden>
+            <div id="mobile-badge-you" class="side-chip" data-role="you">
+              <span class="side-marker" aria-hidden="true"></span>
+              <span id="mobile-badge-you-text" class="side-chip-text"></span>
+              <span id="mobile-badge-you-sr" class="sr-only"></span>
+            </div>
+            <div id="mobile-badge-computer" class="side-chip" data-role="computer">
+              <span class="side-marker" aria-hidden="true"></span>
+              <span id="mobile-badge-computer-text" class="side-chip-text"></span>
+              <span id="mobile-badge-computer-sr" class="sr-only"></span>
+            </div>
           </div>
-          <span id="mobile-status-badge" class="status-badge" hidden></span>
+
+          <div class="mobile-status-row" aria-live="polite">
+            <div class="turn-pill">
+              <span id="mobile-turn-dot" class="turn-dot is-white" aria-hidden="true"></span>
+              <span id="mobile-turn-text">Ice (White) to move</span>
+            </div>
+            <span id="mobile-status-badge" class="status-badge" hidden></span>
+          </div>
+
+          <button id="btn-mobile-retry" class="btn btn-retry-chip" type="button" hidden>
+            Retry computer move
+          </button>
         </div>
+
+        <button
+          id="btn-last-move"
+          class="last-move-chip"
+          type="button"
+          aria-label="Open move list"
+          aria-haspopup="dialog"
+          aria-controls="menu-sheet"
+        >
+          <span id="last-move-text" class="last-move-text">No moves yet</span>
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+        </button>
+
+        <nav id="mobile-actions" class="mobile-actions" aria-label="Board controls">
+          <button
+            id="btn-mobile-undo"
+            class="hud-btn"
+            type="button"
+            aria-label="Undo"
+            title="Undo"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 7H4v5" />
+              <path d="M4 12a8 8 0 1 1 2.34 5.66L4 15.3" />
+            </svg>
+            <span class="hud-btn-label">Undo</span>
+          </button>
+          <button
+            id="btn-mobile-flip"
+            class="hud-btn"
+            type="button"
+            aria-label="Flip board"
+            title="Flip board"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 10V4l-3 3" />
+              <path d="M7 4l3 3" />
+              <path d="M17 14v6l3-3" />
+              <path d="M17 20l-3-3" />
+              <path d="M4 12h16" />
+            </svg>
+            <span class="hud-btn-label">Flip</span>
+          </button>
+          <button
+            id="btn-mobile-skip"
+            class="hud-btn hud-btn-accent"
+            type="button"
+            aria-label="Skip fight"
+            title="Skip fight"
+            hidden
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 6l7 6-7 6V6z" />
+              <path d="M13 6l6 6-6 6V6z" />
+            </svg>
+            <span class="hud-btn-label">Skip</span>
+          </button>
+          <button
+            id="btn-menu"
+            class="hud-btn"
+            type="button"
+            aria-label="Menu"
+            title="Menu"
+            aria-expanded="false"
+            aria-haspopup="dialog"
+            aria-controls="menu-sheet"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h16" />
+              <path d="M4 12h16" />
+              <path d="M4 17h16" />
+            </svg>
+            <span class="hud-btn-label">Menu</span>
+          </button>
+        </nav>
       </main>
 
-      <aside class="panel" aria-label="Game controls and moves">
+      <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+
+      <aside id="menu-sheet" class="panel" aria-label="Game controls and moves">
         <header class="panel-header">
-          <h1 class="title">Battle Chess 3D</h1>
-          <p id="mode-subtitle" class="subtitle">Vs computer · Medium</p>
+          <div class="panel-heading">
+            <h1 id="panel-title" class="title">Battle Chess 3D</h1>
+            <p id="mode-subtitle" class="subtitle">Vs computer · Medium</p>
+          </div>
+          <button
+            id="btn-menu-close"
+            class="sheet-close-btn"
+            type="button"
+            aria-label="Close menu"
+            title="Close menu"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12" />
+              <path d="M18 6L6 18" />
+            </svg>
+          </button>
         </header>
+
+        <section id="desktop-side-badges" class="side-badges side-badges-desktop" hidden>
+          <div id="desktop-badge-you" class="side-chip" data-role="you">
+            <span class="side-marker" aria-hidden="true"></span>
+            <span id="desktop-badge-you-text" class="side-chip-text"></span>
+            <span id="desktop-badge-you-sr" class="sr-only"></span>
+          </div>
+          <div id="desktop-badge-computer" class="side-chip" data-role="computer">
+            <span class="side-marker" aria-hidden="true"></span>
+            <span id="desktop-badge-computer-text" class="side-chip-text"></span>
+            <span id="desktop-badge-computer-sr" class="sr-only"></span>
+          </div>
+        </section>
 
         <section class="status-card" aria-live="polite">
           <div class="turn-row">
             <span id="turn-dot" class="turn-dot is-white" aria-hidden="true"></span>
-            <span id="turn-text" class="turn-text">White (Ice) to move</span>
+            <span id="turn-text" class="turn-text">Ice (White) to move</span>
           </div>
           <p id="status-text" class="status-text">Ready to play</p>
         </section>
 
         <section class="controls" aria-label="Game actions">
-          <button id="btn-new-game" class="btn btn-primary" type="button">New game</button>
-          <button id="btn-undo" class="btn" type="button">Undo</button>
-          <button id="btn-flip" class="btn" type="button">Flip board</button>
-          <button id="btn-skip" class="btn btn-accent" type="button" disabled>Skip fight</button>
+          <button id="btn-new-game" class="btn btn-primary btn-new-game" type="button">
+            New game
+          </button>
+          <button id="btn-undo" class="btn desktop-only-action" type="button">Undo</button>
+          <button id="btn-flip" class="btn desktop-only-action" type="button">Flip board</button>
+          <button id="btn-skip" class="btn btn-accent desktop-only-action" type="button" disabled>
+            Skip fight
+          </button>
           <button id="btn-retry" class="btn btn-retry" type="button" hidden>
             Retry computer move
           </button>
@@ -65,14 +198,48 @@
             <span>Sound</span>
           </button>
           <button id="btn-graphics" class="btn" type="button">Graphics: Auto</button>
+          <button id="btn-reset-view" class="btn" type="button">
+            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9V4h5" />
+              <path d="M20 9V4h-5" />
+              <path d="M4 15v5h5" />
+              <path d="M20 15v5h-5" />
+              <circle cx="12" cy="12" r="2.2" />
+            </svg>
+            <span>Reset view</span>
+          </button>
+          <button
+            id="btn-symbols"
+            class="btn btn-toggle"
+            type="button"
+            aria-pressed="false"
+          >
+            <span class="toggle-dot" aria-hidden="true"></span>
+            <span>Piece symbols</span>
+          </button>
+          <button
+            id="btn-fullscreen"
+            class="btn"
+            type="button"
+            aria-pressed="false"
+            hidden
+          >
+            <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 3H3v5" />
+              <path d="M16 3h5v5" />
+              <path d="M3 16v5h5" />
+              <path d="M21 16v5h-5" />
+            </svg>
+            <span id="fullscreen-label">Fullscreen</span>
+          </button>
         </section>
 
-        <section class="moves-section" aria-label="Move history">
+        <section id="moves-section" class="moves-section" aria-label="Move history">
           <div class="section-heading">
             <span>Moves</span>
             <span id="move-count" class="move-count">0</span>
           </div>
-          <div id="move-list" class="move-list" role="log" aria-live="off">
+          <div id="move-list" class="move-list" role="log" aria-live="off" tabindex="-1">
             <p class="moves-empty">No moves yet</p>
           </div>
         </section>
@@ -120,10 +287,10 @@
             <legend class="option-label">Play as</legend>
             <div class="segmented-row segmented-3" role="group" aria-label="Your side">
               <button class="choice-btn" type="button" data-side="w" aria-pressed="true">
-                White (Ice)
+                Ice (White)
               </button>
               <button class="choice-btn" type="button" data-side="b" aria-pressed="false">
-                Black (Volcano)
+                Volcano (Black)
               </button>
               <button class="choice-btn" type="button" data-side="random" aria-pressed="false">
                 Random

@@ -1,5 +1,6 @@
 export const GAME_CHOICE_STORAGE_KEY = 'battle-chess-3d.gameChoice';
 export const SOUND_MUTED_STORAGE_KEY = 'battle-chess-3d.soundMuted';
+export const PIECE_SYMBOLS_STORAGE_KEY = 'battle-chess-3d.pieceSymbols';
 
 export const GRAPHICS_STORAGE_KEY = 'battle-chess-3d.graphics';
 export const GRAPHICS_CHOICES = Object.freeze(['auto', 'high', 'low']);
@@ -72,6 +73,26 @@ export function saveSoundMuted(muted, storage = getDefaultStorage()) {
   if (!storage) return false;
   try {
     storage.setItem(SOUND_MUTED_STORAGE_KEY, String(Boolean(muted)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadPieceSymbols(storage = getDefaultStorage()) {
+  if (!storage) return false;
+  try {
+    const raw = storage.getItem(PIECE_SYMBOLS_STORAGE_KEY);
+    return raw === 'true' || raw === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function savePieceSymbols(enabled, storage = getDefaultStorage()) {
+  if (!storage || typeof enabled !== 'boolean') return false;
+  try {
+    storage.setItem(PIECE_SYMBOLS_STORAGE_KEY, String(enabled));
     return true;
   } catch {
     return false;

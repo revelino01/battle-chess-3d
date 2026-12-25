@@ -89,6 +89,8 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
       if (guest.left <= 0 || !object.parent) { dismiss(guest); continue; }
       fighter.put(at.x, at.z, object.rotation.y);
       fighter.idle(crowd.clockOf(object));
+      // Its clothes come to hang as those of the piece that takes over.
+      fighter.follow?.(crowd.pieces.get(object).entry.fighter, clamp01(delta / guest.left));
       fighter.write(delta);
       fighter.glow?.(crowd.clock);
     }
@@ -297,6 +299,11 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
 
     get busy() {
       return Boolean(act);
+    },
+
+    /** Where the scene that is on is, in its own seconds: { t, hit, end }, or null. */
+    get moment() {
+      return act && { t: act.last, hit: act.stage.hit, end: act.stage.end };
     },
 
     dispose() {

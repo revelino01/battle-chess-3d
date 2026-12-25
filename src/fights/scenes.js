@@ -4,12 +4,11 @@
 import { Vector3 } from 'three';
 import { Charge } from '../beasts/charge.js';
 import { Flight } from '../beasts/flight.js';
-import { SQUARE, Y } from '../beasts/rig.js';
+import { Y } from '../beasts/rig.js';
 import { CONTACTS, FOOTFALLS, SWINGS, poseAt } from '../duel/choreography.js';
 import { Duel } from '../duel/duel.js';
 import { clamp01, mix, pulse, smooth } from '../duel/tracks.js';
 import { Human, full, homeYaw, shifted } from './fighters.js';
-
 import { Score, turnTo } from './score.js';
 
 const spot = (v) => ({ x: v.x, z: v.z });
@@ -19,7 +18,7 @@ const yawOf = (way) => Math.atan2(way.x, way.z);
 function meet(human, pose, name, target, reached, weight, most = 0.45) {
   const shift = new Vector3();
   const undo = human.group.quaternion.clone().invert();
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 6; i++) {
     shift.add(target.clone().sub(reached()).applyQuaternion(undo).divideScalar(human.scale)).clampLength(0, most);
     human.set(pose, { [name]: shift });
   }
@@ -78,7 +77,7 @@ class Victim {
     const k = clamp01((t - this.hit) / 1.2);
     const falls = this.score ? k : 0; // whoever falls, falls away from the blow
     const far = this.back(t - this.hit) + 0.34 * falls;
-    return { x: this.at.x + this.way.x * far, z: this.at.z + this.way.z * far, y: 0, h: mix(this.fighter.height, this.fighter.type === 'p' ? 0.25 : 0.45, k), r: 0.26 + 0.20 * falls };
+    return { x: this.at.x + this.way.x * far, z: this.at.z + this.way.z * far, y: 0, h: mix(this.fighter.tall, this.fighter.type === 'p' ? 0.25 : 0.45, k), r: 0.26 + 0.20 * falls };
   }
 }
 
@@ -86,21 +85,40 @@ class Victim {
 
 /**
  * skip: where in the written attack to begin; hit: when the deciding blow lands;
- * leave: when he may walk on; along: the part of the blade that lands.
+ * leave: when he may walk on; along: the part of the blade that lands; falls: the blade
+ * comes down between these moments, and lands when it is as low as the victim's breast.
+ * A piece whose motions have strike(height) gets an attack made for that height.
  */
 const BLOWS = {
-  k: { skip: 0.62, hit: 1.695, leave: 2.45, along: 0.80, power: 1.3 },
-  q: { skip: 0.14, hit: 0.84, leave: 1.36, along: 0.96, power: 1, first: 0.54 },
+  k: { skip: 0.62, falls: [1.50, 1.77], leave: 2.45, along: 0.80, power: 1.3 },
+  q: { skip: 0.10, along: 0.92, power: 1 },
   b: { skip: 0.50, hit: 2.04, leave: 2.95, power: 1.1, cast: 1.56 },
-  p: { skip: 0.02, hit: 0.56, leave: 1.35, along: 0.97, power: 0.9 },
+  p: { skip: 0, along: 0.97, power: 0.9 },
 };
+/** The nearest part of a blade that a blow may land with. */
+const NEAREST = 0.42;
+
+/** When a falling blade is at `height`. */
+function lands(attacker, attack, { falls: [early, late], along }, height) {
+  attacker.put(0, 0, 0);
+  const at = (t) => {
+    attacker.set(full(attack.at(t)));
+    return attacker.body.blade(along).y / attacker.scale;
+  };
+  let [a, b] = [early, late];
+  for (let i = 0; i < 14; i++) {
+    const t = (a + b) / 2;
+    if (at(t) > height) a = t; else b = t;
+  }
+  return (a + b) / 2;
+}
+
 /** How far a spell runs over the ground, in squares. */
 const SPELL = [0.9, 1.75];
 
 export class Strike {
   constructor({ attacker, victim, from, at, to, clocks }) {
-    const { attack } = attacker.motions;
-    const blow = BLOWS[attacker.type];
+    const blow = { ...BLOWS[attacker.type] };
     const way = at.clone().sub(from).setY(0);
     const far = way.length();
     way.normalize();
@@ -108,13 +126,29 @@ export class Strike {
     Object.assign(this, { attacker, victim, blow, way, yaw });
     victim.put(at.x, at.z, homeYaw(victim.color));
 
+    // How high the blow must land, in the attacker's own metres.
+    const height = victim.target(from).y / attacker.scale;
+    let { attack } = attacker.motions;
+    if (attacker.motions.strike) {
+      const { clip, ...made } = attacker.motions.strike(height);
+      attack = clip;
+      Object.assign(blow, made);
+    }
+    if (blow.falls) blow.hit = lands(attacker, attack, blow, height);
     // Where he has to stand so that the blow lands.
     let stand;
     if (blow.cast) stand = Math.max(SPELL[0], Math.min(SPELL[1], far));
     else {
       attacker.put(0, 0, 0);
       attacker.set(full(attack.at(blow.hit)));
-      stand = attacker.body.blade(blow.along).z + victim.front(from) - 0.02;
+      const needs = () => attacker.body.blade(blow.along).z + victim.front(from) - 0.02;
+      stand = needs();
+      // Too close to the long body of a horse: then the blade lands nearer to the hand.
+      while (stand > far && blow.along > NEAREST) {
+        blow.along -= 0.02;
+        if (blow.falls) attacker.set(full(attack.at(blow.hit = lands(attacker, attack, blow, height))));
+        stand = needs();
+      }
     }
     this.stand = Math.min(far, stand);
     const spotNow = at.clone().addScaledVector(way, -this.stand);
@@ -129,9 +163,11 @@ export class Strike {
     if (run) this.score.run(0, 0.20, from, spotNow, run);
     this.score.act(begin, run ? 0.24 : 0.30, attack, spotNow, yaw, { skip: blow.skip });
     this.leave = this.hit + Math.max(blow.leave - blow.hit, victim.doom.to - 0.78);
-    const last = spotNow.distanceTo(to);
+    // He goes on from where the blow has carried him.
+    const spotThen = spotNow.clone().addScaledVector(way, attack.at(Math.min(attack.end, blow.leave)).hips[2] * attacker.scale);
+    const last = spotThen.distanceTo(to);
     const walk = 0.56 + 0.16 * last;
-    this.score.run(this.leave, 0.26, spotNow, to, walk).stand(this.leave + walk - 0.24, 0.30, spot(to), home, clock);
+    this.score.run(this.leave, 0.26, spotThen, to, walk).stand(this.leave + walk - 0.24, 0.30, spot(to), home, clock);
     this.end = this.leave + walk + 0.10;
     this.body = new Victim(victim, at, from, clocks.victim, this.hit, { shove: attacker.type === 'k' ? 0.24 : 0.17 });
     this.slow = [{ from: this.hit - 0.07, to: this.hit + 0.10, rate: 0.30 }];
@@ -255,8 +291,8 @@ export class Swords {
   spots(t) {
     const a = this.score.at(t);
     const b = this.fall.at(t);
-    const out = [{ x: a.x, z: a.z, y: 0, h: 0.86, r: 0.2 }];
-    if (this.time(t) < 6.9) out.push({ x: b.x, z: b.z, y: 0, h: mix(0.86, 0.3, smooth((this.time(t) - 5.9) / 0.9)), r: 0.26 });
+    const out = [{ x: a.x, z: a.z, y: 0, h: 0.80, r: 0.2 }];
+    if (this.time(t) < 6.9) out.push({ x: b.x, z: b.z, y: 0, h: mix(0.80, 0.3, smooth((this.time(t) - 5.9) / 0.9)), r: 0.26 });
     return out;
   }
 }
@@ -272,7 +308,7 @@ export class Joust {
     const own = at.clone().sub(from).applyAxisAngle(Y, -this.home);
     victim.put(at.x, at.z, homeYaw(victim.color));
     attacker.put(from.x, from.z, this.home);
-    this.plan = new Charge(attacker.rig, own.x, own.z, { loop: false, mark: victim.breast * SQUARE, front: victim.front(from) * SQUARE });
+    this.plan = new Charge(attacker.rig, own.x, own.z, { loop: false, mark: victim.breast / attacker.scale, front: victim.front(from) / attacker.scale, square: 1 / attacker.scale });
     const { hit, end } = this.plan.at;
     this.hit = hit;
     this.stop = Math.max(end - 0.30, hit + 0.62);
@@ -307,7 +343,7 @@ export class Joust {
       rig.pose(o);
       // Whatever is still missing to the middle of the square is covered here.
       const { x, z } = last.body;
-      const left = new Vector3(x, 0, z).applyAxisAngle(Y, plan.heading + home).divideScalar(SQUARE).add(this.from);
+      const left = new Vector3(x, 0, z).applyAxisAngle(Y, plan.heading + home).multiplyScalar(attacker.scale).add(this.from);
       const k = smooth(s / 0.4);
       attacker.put(mix(left.x, this.to.x, k), mix(left.z, this.to.z, k), turnTo(home + plan.heading, home, smooth((s - 0.05) / 0.40)));
     }
@@ -342,7 +378,7 @@ export class Drop {
     attacker.put(from.x, from.z, this.home);
     victim.put(at.x, at.z, homeYaw(victim.color));
     victim.from = at.clone();
-    this.plan = new Flight(attacker.rig, own.x, own.z, { fast });
+    this.plan = new Flight(attacker.rig, own.x, own.z, { fast, square: 1 / attacker.scale });
     const { at: when } = this.plan;
     this.hit = when.hit;
     this.end = when.end;
@@ -370,17 +406,18 @@ export class Drop {
       attacker.put(this.to.x, this.to.z, this.home);
       attacker.idle(clocks.attacker());
     }
-    const room = t < plan.at.drop ? 9 : attacker.rig.p.tower.y / SQUARE;
-    if (room < victim.height) victim.crushed(room, t - this.hit, clocks.victim());
+    const room = t < plan.at.drop ? 9 : attacker.rig.p.tower.y * attacker.scale;
+    if (room < victim.tall) victim.crushed(room, t - this.hit, clocks.victim());
     else if (this.stands) this.stands.show(t);
     else victim.idle(clocks.victim());
   }
 
   spots(t) {
     const { plan } = this;
+    const { scale } = this.attacker;
     const o = plan.state(Math.min(t, this.end), 0);
-    const tower = o.tower.at.clone().applyAxisAngle(Y, this.home).divideScalar(SQUARE).add(this.from);
-    const body = o.body.at.clone().applyAxisAngle(Y, this.home).divideScalar(SQUARE).add(this.from);
+    const tower = o.tower.at.clone().applyAxisAngle(Y, this.home).multiplyScalar(scale).add(this.from);
+    const body = o.body.at.clone().applyAxisAngle(Y, this.home).multiplyScalar(scale).add(this.from);
     const wide = 0.42 + 0.45 * clamp01(o.open);
     const out = [{ x: tower.x, z: tower.z, y: tower.y, h: 1.36, r: 0.42 }];
     if (t > plan.at.climb && t < plan.at.perch + 0.3) out.push({ x: body.x, z: body.z, y: body.y - 0.2, h: 0.62, r: wide });

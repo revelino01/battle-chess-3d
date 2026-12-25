@@ -43,7 +43,7 @@ describe('pieces on the board', () => {
       tall = Math.max(tall, max.y);
       low = Math.min(low, min.y);
     }
-    expect(wide).toBeLessThan(0.52);
+    expect(wide).toBeLessThan(0.53);
     expect(tall).toBeLessThan(2.0);
     expect(tall).toBeGreaterThan(0.9);
     expect(low).toBeGreaterThan(-0.05);
@@ -120,18 +120,20 @@ describe('captures', () => {
     expect(errors).not.toHaveBeenCalled();
   });
 
-  it.each(['k', 'q', 'p'].flatMap((a) => TYPES.filter((v) => a !== 'p' || v !== 'p').flatMap((v) => COLORS.map((c) => [c, a, v]))))('the weapon of %s%s reaches %s', (color, type, other) => {
+  it.each(['k', 'q', 'p'].flatMap((a) => TYPES.filter((v) => a !== 'p' || v !== 'p').flatMap((v) => COLORS.map((c) => [c, a, v]))))('the weapon of %s%s lands on the breast of %s', (color, type, other) => {
     const { store } = world;
     const attacker = makeFighter(type, color, store.light.get(color + type));
     const victim = makeFighter(other, OTHER[color], store.light.get(OTHER[color] + other));
-    for (const from of type === 'q' ? ['d4', 'e1', 'h8'] : ['d4']) {
+    for (const from of type === 'q' ? ['d4', 'e4', 'e1', 'h8', 'a5'] : type === 'k' ? ['d4', 'e4', 'f5', 'f6'] : ['d4', 'f4', 'd6', 'f6']) {
       const stage = sceneFor({ attacker, victim, from: place(from), at: place('e5'), to: place('e5'), clocks, fast: false });
       stage.show(0);
       stage.show(stage.hit - 0.02);
       const goal = victim.target(place(from));
       stage.show(stage.hit - 0.001);
-      const along = { k: 0.80, q: 0.96, p: 0.97 }[type];
-      expect(attacker.body.blade(along).distanceTo(goal)).toBeLessThan(0.16);
+      const { along } = stage.blow;
+      expect(attacker.body.blade(along).distanceTo(goal)).toBeLessThan(0.03);
+      // No higher than the shoulders of the victim: a blow over the head of a pawn is a miss.
+      expect(attacker.body.blade(along).y).toBeLessThan(victim.tall * 0.80);
     }
   });
 
@@ -281,12 +283,17 @@ describe('light and detailed models', () => {
     await calm();
     expect(twin.visible).toBe(true);
     expect(body.group.parent).toBeNull();
-    // Both have the same size and stand alike, so nobody sees the change.
+    // The two have the same size and stand alike, so nobody sees the change.
     const light = makeFighter('q', 'w', store.light.get('wq'));
-    for (const f of [light, body]) { f.put(0, 0, 0); f.idle(2); f.write(1 / 30); }
+    for (const f of [light, body]) { f.put(0, 0, 0); f.idle(2); f.settle(40); f.write(1 / 30); }
     const [a, b] = [outline(light.group), outline(body.group)];
     expect(a.max.distanceTo(b.max)).toBeLessThan(0.06);
     expect(a.min.distanceTo(b.min)).toBeLessThan(0.06);
+    // A gown that still flies is brought to rest on the way.
+    body.put(0.1, 0, 0);
+    body.follow(light, 1);
+    const hem = (f) => f.body.cloths[0].chains[0].at(-1).now;
+    expect(hem(body).distanceTo(hem(light))).toBeLessThan(1e-9);
     director.dispose();
     expect(store.ready.size).toBe(0);
     expect(scene.children.filter((c) => c !== attacker.object && c !== victim.object)).toHaveLength(0);

@@ -95,12 +95,12 @@ def ferns(s, spots, length):
         fern(s, (x, y), np.radians(angle), length)
 
 
-def shard_mark(s, at, size, **values):
-    """The Ice mark: a split shard over three rising chevrons."""
+def shard_mark(s, at, size, up=1, **values):
+    """The Ice mark: a split shard over three rising chevrons. up=-1 on cloth that is measured from the top down."""
     at = np.asarray(at, float)
 
     def q(points):
-        return at + np.asarray(points) * size / s.size
+        return at + np.asarray(points) * [1, up] * size / s.size
     s.shape(q([(-0.05, 0.02), (-0.05, 0.95), (-0.34, 0.42)]), **values)
     s.shape(q([(0.05, 0.02), (0.05, 0.95), (0.34, 0.42)]), **values)
     for k, y in enumerate((-0.18, -0.44, -0.70)):
@@ -108,12 +108,12 @@ def shard_mark(s, at, size, **values):
         s.line(q([(-w, y + 0.26), (0, y), (w, y + 0.26)]), size * 0.085, **values)
 
 
-def ember_mark(s, at, size, **values):
-    """The Volcano mark: three broken peaks inside an open ring."""
+def ember_mark(s, at, size, up=1, **values):
+    """The Volcano mark: three broken peaks inside an open ring. up=-1 as for Ice."""
     at = np.asarray(at, float)
 
     def q(points):
-        return at + np.asarray(points) * size / s.size
+        return at + np.asarray(points) * [1, up] * size / s.size
     for a0, a1 in ((-0.35, 1.1), (1.45, 2.2), (2.45, 3.5), (3.85, 5.55)):
         a = np.linspace(a0, a1, 24)
         s.line(q(np.stack([np.cos(a), np.sin(a)], -1)), size * 0.13, **values)
@@ -188,13 +188,25 @@ def _cape(mark, seed):
             s.shape([(x, 0.061), (x + 0.013, 0.075), (x, 0.089), (x - 0.013, 0.075)], height=0.5, inlay=0)
         for x in (0.035, 0.965):
             s.line([(x, 0), (x, 1)], 0.004, height=0.6, inlay=1)
-        shard_mark(s, (0.5, 0.56), 0.105, height=0.64, inlay=1)
+        shard_mark(s, (0.5, 0.56), 0.105, up=-1, height=0.64, inlay=1)
     else:
-        ember_mark(s, (0.5, 0.60), 0.115, height=0.60, inlay=1)
+        ember_mark(s, (0.5, 0.60), 0.115, up=-1, height=0.60, inlay=1)
         for k in range(30):
             x = k / 30
             s.line([(x, 0.30), (x + 1 / 60, 0.33), (x + 1 / 30, 0.30)], 0.003, height=0.6, inlay=0.9)
         s.line([(0, 0.355), (1, 0.355)], 0.003, height=0.6, inlay=0.9)
+    return s
+
+
+def _banner(mark, seed):
+    """One large mark that can be read from across the board."""
+    s = Sheet(seed, 0.40, 0.70)
+    if mark == 'ice':
+        shard_mark(s, (0.5, 0.47), 0.190, up=-1, height=0.64, inlay=1)
+    else:
+        ember_mark(s, (0.5, 0.47), 0.165, up=-1, height=0.60, inlay=1, glow=0.8)
+        for x in (0.04, 0.96):
+            s.line([(x, 0), (x, 1)], 0.012, height=0.6, inlay=0.9)
     return s
 
 
@@ -273,6 +285,7 @@ ICE = {
     'ice-leaf': lambda: _plates(19, 0.09, 0.20, [(0.5, 0.06, 90)], 0.16),
     'ice-blade': lambda: _plates(20, 0.12, 0.8, [], 0.1, [[(x, 0.05), (x, 0.80)] for x in (0.26, 0.40, 0.76, 0.90)]),
     'ice-cape': lambda: _cape('ice', 21),
+    'ice-banner': lambda: _banner('ice', 23),
     'belt': lambda: _belt(22),
     'face': lambda: _face(0.35),
     'eye': lambda: _eye(),
@@ -304,6 +317,7 @@ VOLCANO = {
     'volcano-jaw': _jaw,
     'volcano-crown': _crown,
     'volcano-cape': lambda: _cape('volcano', 41),
+    'volcano-banner': lambda: _banner('volcano', 46),
     'volcano-rim': lambda: _rim(),
     'volcano-hood': lambda: _hem(43, 0.9, 0.35),
     'volcano-skirt': lambda: _hem(44, 1.1, 0.27),
@@ -329,7 +343,7 @@ def _hem(seed, width, height):
 
 def _tabard():
     s = Sheet(45, 0.17, 0.40)
-    ember_mark(s, (0.5, 0.60), 0.052, height=0.62, inlay=1)
+    ember_mark(s, (0.5, 0.60), 0.052, up=-1, height=0.62, inlay=1)
     for x in (0.07, 0.93):
         s.line([(x, 0), (x, 1)], 0.0035, height=0.6, inlay=0.9)
     return s
@@ -446,6 +460,41 @@ def _ribbons():
     return s
 
 
+def _frost_gown():
+    """Frost that climbs from the floor in tall feathers; hanging lines above it."""
+    s = Sheet(71, 2.7, 1.05)
+    for k in range(26):
+        x = (k + 0.5) / 26
+        fern(s, (x, 0.995), np.radians(-90 + s.rng.uniform(-7, 7)), s.rng.uniform(0.24, 0.52) if k % 2 else s.rng.uniform(0.50, 0.72), depth=2, width=0.0042, height=0.62, inlay=0.95)
+    for y, w in ((0.985, 0.022), (0.945, 0.006)):
+        s.line([(0, y), (1, y)], w, height=0.64, inlay=1)
+    for k in range(52):
+        x = (k + 0.5) / 52
+        for j in range(3):
+            s.dot((x, 0.10 + 0.07 * j + 0.035 * (k % 2)), 0.0045 - 0.0009 * j, height=0.66, inlay=0.9)
+    return s
+
+
+def _veil():
+    s = Sheet(72, 0.5, 0.75)
+    for k in range(5):
+        x = (k + 0.5) / 5
+        s.line([(x, 0.02), (x, 0.96)], 0.0030, height=0.66, inlay=0.9)
+        for j in range(16):
+            s.dot((x, 0.04 + 0.058 * j), 0.0055, height=0.72, inlay=1)
+    return s
+
+
+def _ember_gown():
+    """Cracks of fire that climb from the hem and die out on the way."""
+    s = Sheet(73, 2.7, 1.05)
+    for k in range(30):
+        x = (k + s.rng.uniform(0.2, 0.8)) / 30
+        crack(s, (x, 0.99), np.radians(-90 + s.rng.uniform(-14, 14)), s.rng.uniform(0.16, 0.42), width=0.0085, depth=2, glow=0.85)
+    s.line([(0, 0.988), (1, 0.988)], 0.018, height=0.45, glow=0.95)
+    return s
+
+
 def _grille():
     s = Sheet(55, 0.26, 0.15)
     gouges(s, 60, 0.012)
@@ -467,6 +516,9 @@ RANKS = {
     'ice-queen-chest': lambda: _plates(58, 1.05, 0.43, [(x, 0.12, 90) for x in (0.10, 0.22, 0.42, 0.58, 0.78, 0.90)], 0.20, [[(0.5, 0.06), (0.5, 0.90)]]),
     'ice-bishop-robe': _pleats,
     'ice-stole': _scales,
+    'ice-gown': _frost_gown,
+    'ice-veil': _veil,
+    'volcano-gown': _ember_gown,
     'ice-bud': _bud,
     'volcano-bishop-robe': lambda: _hem(61, 1.7, 0.95),
     'volcano-queen-chest': _veins,

@@ -1,4 +1,4 @@
-import { AdditiveBlending, Color, ConeGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, Color, ConeGeometry, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, ShaderMaterial, TorusGeometry, Vector3 } from 'three';
 import { seeded } from '../duel/noise.js';
 import { clamp01, smooth } from '../duel/tracks.js';
 
@@ -15,7 +15,10 @@ const at = new Vector3();
 const way = new Vector3();
 const UP = new Vector3(0, 1, 0);
 
-/** What grows where the staff has struck: ice in a line, or a crack with stone and fire. */
+/**
+ * A ring of light leaves the runes over the staff, dives and runs ahead over the ground; where it
+ * has been, ice grows in a line, or the ground cracks and stone and fire come out.
+ */
 export class Spell {
   constructor(army) {
     this.army = army;
@@ -69,12 +72,16 @@ export class Spell {
           gl_FragColor = vec4(uColor * a, a);
         }`,
     }));
-    this.group.add(this.stones, this.trace);
+    this.wave = new Mesh(new TorusGeometry(0.23, 0.020, 6, 40), new MeshBasicMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, color: ice ? 0x7cc4ff : 0xff7a2a }));
+    this.source = new Vector3(0, 1.8, 0.4);
+    this.group.add(this.stones, this.trace, this.wave);
   }
 
-  /** `matrix`: where the caster stands and which way he looks. */
-  start(matrix) {
+  /** `matrix`: where the caster stands and which way he looks; `from`: his ring, in his own space; `stretch`: for a longer or shorter way. */
+  start(matrix, { from, stretch = 1 } = {}) {
     matrix.decompose(this.group.position, this.group.quaternion, this.group.scale);
+    this.group.scale.z *= stretch;
+    if (from) this.source.set(from.x, from.y, from.z / stretch);
     this.group.updateMatrixWorld(true);
     this.time = 0;
     this.group.visible = true;
@@ -98,6 +105,15 @@ export class Spell {
       this.stop();
       return;
     }
+    // The ring dives to the ground, lies down while it runs, and opens where the spell ends.
+    const run = clamp01(t / (RACE * 0.95));
+    const dive = smooth(clamp01(run * 2.2));
+    const open = smooth(clamp01((t - RACE * 0.85) / 0.35));
+    this.wave.position.set(this.source.x * (1 - dive), this.source.y + (0.14 - this.source.y) * dive, this.source.z + (END - this.source.z) * run ** 1.3);
+    this.wave.rotation.x = (Math.PI / 2) * dive;
+    this.wave.scale.setScalar(1 + 0.35 * dive + 1.9 * open);
+    this.wave.material.opacity = 1 - open;
+    this.wave.visible = open < 1;
     const gone = smooth(clamp01((t - 2.2) / 1.1));
     this.spikes.forEach((spike, i) => {
       const k = clamp01((t - spike.from) / 0.16);

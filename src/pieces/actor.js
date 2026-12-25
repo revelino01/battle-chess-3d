@@ -2,6 +2,7 @@ import { Matrix4, Vector3 } from 'three';
 import { Pawn } from '../duel/pawn.js';
 import { blend, REST } from './clip.js';
 import { ROSTER } from './roster.js';
+import { ARENA, scaleOf } from './sizes.js';
 import { bend } from './walk.js';
 
 export const CIRCLE = 1.55; // metres; the walk goes round the arena
@@ -16,7 +17,8 @@ function full(p) {
 /** One piece that can stand, walk, attack and die. */
 export class Actor {
   constructor(army, rank, model) {
-    const { scale, kit, motions } = ROSTER[rank];
+    const { kit, motions } = ROSTER[rank];
+    const scale = ARENA * scaleOf(army, rank);
     Object.assign(this, { army, rank, scale, motions });
     this.body = new Pawn(army, model, typeof kit === 'function' ? kit(army) : kit);
     this.group = this.body.group;

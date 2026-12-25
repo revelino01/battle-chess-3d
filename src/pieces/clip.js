@@ -9,7 +9,7 @@ export const REST = {
   hips: [0, 1.0, 0], hipsTurn: [0, 0, 0], chest: [0, 0, 0], head: [0, 0, 0],
   sword: [-0.36, 0.98, 0.13], blade: [0, 1, 0], edge: [0, 0, 1],
   shield: [0.36, 0.95, 0.10], face: [0.1, -0.6, 0.8], top: [0, 0.8, 0.6],
-  gripR: [0, 0, 0], gripL: [0, 0, 0], open: [0, 0],
+  gripR: [0, 0, 0], gripL: [0, 0, 0], open: [0, 0], halo: [1],
   // Empty hands (weight, left wrist, right wrist) and legs off the ground plan (weight, left ankle, right ankle).
   hands: [0, 0.3, 0.9, 0.1, -0.3, 0.9, 0.1], legs: [0, 0.13, 0.1, -0.4, -0.13, 0.1, -0.4],
 };

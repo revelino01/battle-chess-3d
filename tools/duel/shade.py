@@ -313,6 +313,21 @@ def crystal(s):
     return s.finish(c, 0.0, 0.10 + cloud * 0.14, glow=s.tint(glow, 0.45 + (1 - along) * 0.75), height=facets * 0.0045 + veins * 0.0012, soften=0.0012)
 
 
+def frostglass(s):
+    """Thin ice: clear and blue near the waist, white with frost towards the floor."""
+    h, drawn, _ = s.drawn()
+    down = s.param[1]
+    cloud = s.noise(7, 5, warp=0.6)
+    streak = s.noise(26, 4, stretch=(1.0, 0.12, 1.0))
+    sparkle = s.voronoi(240, 'F1').ramp(0.16, 0.02)
+    frost = (down * 0.55 + cloud * 0.70 + drawn * 0.75 - 0.42).ramp(0.0, 0.85)
+    c = s.mix((0.045, 0.135, 0.285), (0.250, 0.455, 0.660), (streak * 0.9 + down * 0.25 - 0.15).clamp())
+    c = s.mix(c, (0.760, 0.875, 0.960), (frost * 0.86).clamp())
+    c = s.tint(c, s.ao.ramp(0.0, 0.8) * 0.60 + 0.40)
+    glow = s.tint((0.050, 0.170, 0.330), 0.10 + drawn * 0.45 + frost * 0.12)
+    return s.finish(c, 0.0, 0.16 + frost * 0.42 - sparkle * 0.10, glow=glow, height=streak * 0.0024 + frost * cloud * 0.0014 + sparkle * 0.0006 + h * 0.0016, soften=0.001)
+
+
 def mail(s):
     x, y, _ = s.xyz(s.uv('metric'))
     def rings(dx, dy):
@@ -375,7 +390,7 @@ def rock(s, base=(0.030, 0.028, 0.029), pale=(0.135, 0.125, 0.120), rough=0.80, 
         creep = creep * seams
     line = s.voronoi(30, 'DISTANCE_TO_EDGE', 1.1).ramp(0.030, 0.0) * s.noise(9, 3).ramp(0.56, 0.68)
     light = heat(s, (creep * 0.55 + line * 0.80).clamp()) if ember else (0, 0, 0)
-    return s.finish(c, 0.0, rough - s.edge * 0.22 + grain * 0.14, glow=light, height=grain * 0.0050 + chips * 0.0050 + layers * 0.0024 - fine * 0.0010 - line * 0.0016)
+    return s.finish(c, 0.0, (rough - s.edge * 0.22 + grain * 0.14).max(0.22), glow=light, height=grain * 0.0050 + chips * 0.0050 + layers * 0.0024 - fine * 0.0010 - line * 0.0016)
 
 
 def obsidian(s):
@@ -396,6 +411,23 @@ def lava(s):
     return s.finish(c, 0.0, 0.85, glow=heat(s, k), height=crust.ramp(0.0, 0.25) * 0.004 + flow * 0.002)
 
 
+def embercloth(s):
+    """Charred cloth: black above, and still burning where it touches the floor."""
+    h, drawn, hot = s.drawn()
+    down = s.param[1]
+    soft = s.noise(9, 4)
+    fold = s.noise(16, 3, stretch=(1.0, 0.35, 1.0), warp=0.6)
+    lick = s.noise(15, 5, stretch=(1.0, 0.45, 1.0), warp=0.9)
+    thread = s.voronoi(34, 'DISTANCE_TO_EDGE', 1.0).ramp(0.050, 0.0)
+    burn = (down + lick * 0.42 - 1.02).ramp(0.0, 0.34)
+    line = thread * (down + lick * 0.30 - 0.80).ramp(0.0, 0.35)
+    k = (burn * 0.62 + line * 0.55 + hot * 0.80).clamp()
+    c = s.mix((0.0075, 0.0065, 0.0080), (0.034, 0.028, 0.030), (soft * 0.6 + fold.ramp(0.4, 0.75) * 0.5).clamp())
+    c = s.mix(c, (0.170, 0.030, 0.010), (down.ramp(0.45, 1.0) * 0.45 + drawn * 0.6).clamp())
+    c = s.tint(c, s.ao.ramp(0.0, 0.8) * 0.70 + 0.30)
+    return s.finish(c, 0.0, 0.86, glow=heat(s, k), height=fold * 0.005 - thread * down * 0.0010 + h * 0.002, soften=0.001)
+
+
 def wood(s):
     grain = s.noise(26, 6, stretch=(6, 0.7, 6))
     x, y, z = s.xyz(s.uv('metric'))
@@ -407,14 +439,14 @@ MATERIALS = {
     'ice': {
         'steel': steel,
         'frostiron': lambda s: steel(s, (0.24, 0.34, 0.47), (0.055, 0.09, 0.16), 0.55),
-        'crystal': crystal, 'mail': mail, 'fur': fur,
+        'crystal': crystal, 'frostglass': frostglass, 'mail': mail, 'fur': fur,
         'cloth': lambda s: cloth(s, (0.009, 0.016, 0.038), (0.030, 0.052, 0.110), (0.62, 0.70, 0.80), (0.16, 0.24, 0.40), 0.8),
         'leather': lambda s: leather(s, (0.050, 0.047, 0.056), (0.19, 0.18, 0.19)),
         'skin': lambda s: skin(s, (0.50, 0.365, 0.31), (0.52, 0.27, 0.235), (0.075, 0.050, 0.035), (0.40, 0.33, 0.34)),
         'eye': lambda s: eye(s, (0.16, 0.42, 0.72), (0.02, 0.07, 0.16), 0.35),
     },
     'volcano': {
-        'iron': iron, 'rock': rock, 'basalt': basalt, 'obsidian': obsidian, 'lava': lava, 'wood': wood,
+        'iron': iron, 'rock': rock, 'basalt': basalt, 'obsidian': obsidian, 'lava': lava, 'wood': wood, 'embercloth': embercloth,
         'cloth': lambda s: cloth(s, (0.050, 0.0045, 0.0035), (0.185, 0.014, 0.009), (0.42, 0.20, 0.075), (0.105, 0.060, 0.048), 0.7,
                                  burnt=(0.012, 0.008, 0.007) if s.ornament and ('cape' in s.ornament or 'tabard' in s.ornament) else None),
         'slate': lambda s: rock(s, (0.014, 0.014, 0.017), (0.075, 0.072, 0.076), 0.62, ember=False),

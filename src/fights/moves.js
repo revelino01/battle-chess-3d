@@ -84,7 +84,7 @@ export class Carry {
     Object.assign(this, { fighter, from: from.clone(), to: to.clone(), clock });
     const far = from.distanceTo(to);
     this.end = PACE.wing(far, high) + 0.12;
-    this.height = high ? 4.5 : 1.15; // metres under the foot of the tower
+    this.height = high ? 4.9 : 1.15; // metres under the foot of the tower
     this.events = [{ t: 0.14, kind: 'beat' }, { t: this.end * 0.52, kind: 'beat' }, { t: this.end - 0.24, kind: 'set' }];
   }
 

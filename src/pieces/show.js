@@ -47,7 +47,7 @@ export class Show {
   cast({ army, body }) {
     if (!this.spells[army]) this.scene.add((this.spells[army] = new Spell(army)).group);
     const spell = this.spells[army];
-    spell.start(body.group.matrixWorld);
+    spell.start(body.group.matrixWorld, { from: body.p.ring });
     const { effects, sound } = this;
     effects.puff(spell.point(-0.12), { count: 10, speed: 1.4, size: 0.6 });
     sound.play('heavy', { volume: 0.7, rate: army === 'ice' ? 0.95 : 0.7 });

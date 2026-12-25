@@ -132,10 +132,11 @@ class Page {
     this.actors.forEach((actor, i) => {
       const [army, rank] = [Math.floor(i / RANKS.length), i % RANKS.length];
       const step = 1.12;
+      const wide = 1.05;
       // Side by side; a phone held upright gets one army behind the other.
       const place = tall ? rank - (RANKS.length - 1) / 2 : army === 0 ? rank - RANKS.length : rank + 1;
-      const x = tall ? place * step : (place + (army === 0 ? 0.5 : -0.5)) * 1.0;
-      actor.home = tall ? { x: x * (army ? 1 : 0.86), z: army ? -1.7 : 1.1, yaw: 0 } : { x: army ? x : -(RANKS.length - rank - 0.5), z: -0.10 * x * x + 0.9, yaw: -x * 0.09 };
+      const x = tall ? place * step : (place + (army === 0 ? 0.5 : -0.5)) * wide;
+      actor.home = tall ? { x: x * (army ? 1 : 0.86), z: army ? -1.7 : 1.1, yaw: 0 } : { x, z: -0.08 * x * x + 0.9, yaw: -x * 0.09 };
       actor.offset = i * 1.37;
       actor.reset();
     });

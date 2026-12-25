@@ -38,8 +38,29 @@ Not in this version: online play, accounts. The first, cartoon version is on the
 - File a..h maps to x = -3.5..3.5. Rank 1..8 maps to z = 3.5..-3.5.
 - a1 = (-3.5, 0, 3.5), h8 = (3.5, 0, -3.5). White faces -z, black faces +z.
 - Piece origin is at the centre of its base. At rest a piece stays inside its square.
-- Heights in units: pawn 1.0, rook 1.4 (tower), knight 1.4, bishop and queen 1.4, king 1.6 (`HEIGHT` in
-  `src/fights/fighters.js`); a raised lance or staff may reach 2.
+- Sizes: `src/pieces/sizes.js` is the only place that sets them. The king is 1.41 squares tall and the
+  others a share of him, on the board, in fights and on `pieces.html`:
+
+  | Piece | Share of the king | Squares |
+  |---|---|---|
+  | king | 100 % | 1.41 |
+  | queen | 94 % | 1.33 |
+  | rook (the widest) | 90 % | 1.27 |
+  | knight with rider | 88 % | 1.24 |
+  | bishop | 82 % | 1.16 |
+  | pawn | 65 % | 0.92 |
+
+  Crowns, hoods and the dragon's head count; banners, haloes, weapons and wings do not. `HEIGHT` in
+  `fighters.js` has the height with all of that, for the camera. After changing a model, measure it and
+  update `STANDING`; `tests/fights/sizes.test.js` checks the result.
+- Seen from far away a rank is known by its outline and by one clue in a place of its own. Keep both when
+  you change a model; `tests/pieces/clues.test.js` checks the places.
+
+  | Piece | Outline | Clue |
+  |---|---|---|
+  | king | wide and square, mantle, low broad crown | a banner on a pole, beside his head on his left |
+  | queen | slim above a round trailing gown, tall thin crown | a half circle of floating shards or embers behind her head |
+  | bishop | stooped, deep hood, short straight robe | a big rune ring over the staff, above his right hand |
 
 ## Contract
 `src/fights/index.js` exports `createFightDirector({ scene, camera, renderer, sound })`,
@@ -88,17 +109,18 @@ Rules:
 
 ## Captures
 A scene (`src/fights/scenes.js`) serves one kind of attacker against all victims; each victim
-knows how to stand, be hit and die (`fighters.js`).
+knows how to stand, be hit and die (`fighters.js`). Before a fight the scene works out how high and how
+far away the victim is, and fits the blow to it, so a king really bends down to a pawn.
 
 | Attacker | Scene | Seconds |
 |---|---|---|
 | pawn takes pawn | sword duel | 5.2 |
-| pawn takes a bigger piece | one thrust | 3.0 to 3.2 |
+| pawn takes a bigger piece | ducks behind the shield, leaps, thrusts upwards | 2.4 to 3.3 |
 | knight | lance charge | 3.8 |
-| bishop | a spell runs over the ground | 3.8 to 5.1, longer from far away |
+| bishop | a ring of light leaves the runes and runs over the ground | 3.3 to 5.1, longer from far away |
 | rook | the dragon drops its tower | 4.8 to 5.2 |
-| queen | two blades | 3.5 to 4.1 |
-| king | great sword | 3.4 to 3.7 |
+| queen | one turn on the ball of the foot, two cuts, a still pose | 2.8 to 4.4 |
+| king | great sword | 2.9 to 3.7 |
 
 Fast mode plays all of them in 1.8 seconds, and moves in 0.5. Ordinary moves take 0.6 to 1.3.
 Pieces that stand in the way of the fight or the camera sink into the board and come back up.

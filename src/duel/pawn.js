@@ -7,6 +7,9 @@ const V = () => new Vector3();
 const Q = () => new Quaternion();
 const vec = (a) => new Vector3(a[0], a[1], a[2]);
 const euler = new Euler();
+const AHEAD = new Vector3(0, 0, 1);
+/** The hand holds the staff sideways on; the ring over it looks ahead. */
+const RING_YAW = 1.2;
 const FINGERS = ['index', 'middle', 'ring', 'pinky'];
 
 /**
@@ -163,6 +166,8 @@ export class Pawn {
     // The right hand first: the left one may hold on to the same weapon.
     for (const s of ['r', 'l']) this.#arm(s, pose, shift, chest);
     for (const s of ['l', 'r']) this.#leg(s, ankles[s], hips);
+    if (this.bones.halo) this.#halo(chest, pose.halo?.[0] ?? 1);
+    if (this.bones.banner) this.#banner(chest);
     for (const [name, curl] of this.fingers) {
       const parent = this.bones[name].parent.name;
       let open = pose.hands ? 1 - 0.55 * clamp01(pose.hands[0]) : 1;
@@ -234,12 +239,31 @@ export class Pawn {
     if (right && this.bones.ring) this.#ring(limb.along);
   }
 
-  /** It turns over the end of the staff, and sways a little on nothing. */
+  /** It turns like a wheel over the end of the staff, its face to the front, and sways a little on nothing. */
   #ring(along) {
-    const turn = Q().setFromAxisAngle(along, this.spin);
-    turn.multiply(Q().setFromAxisAngle(this.limbs.r.ahead, 0.10 * Math.sin(this.spin * 0.6)));
+    const { ahead } = this.limbs.r;
+    const wheel = Q().setFromAxisAngle(V().copy(along).cross(ahead).normalize(), this.spin * 0.45);
+    const turn = Q().setFromAxisAngle(along, RING_YAW + 0.22 * Math.sin(this.spin * 0.6)).multiply(wheel);
     this.#place('ring', turn.premultiply(this.q.weapon));
     this.p.ring.addScaledVector(V().copy(along).applyQuaternion(this.q.weapon), 0.012 * Math.sin(this.spin * 0.9));
+  }
+
+  /** Splinters that float behind the shoulders: they follow, but stay more upright. size: 1, or less when they go out. */
+  #halo(chest, size) {
+    const level = Q().setFromEuler(euler.set(0, euler.setFromQuaternion(chest, 'YXZ').y, 0, 'YXZ')).slerp(chest, 0.45);
+    for (const [name, sign] of [['halo', 1], ['halotwin', -1]]) {
+      const roll = Q().setFromAxisAngle(AHEAD, sign * 0.055 * Math.sin(this.spin * 0.55));
+      const at = V().copy(this.rest[name]).sub(this.rest.spine_03).applyQuaternion(level).add(this.p.spine_03);
+      at.y += 0.010 * Math.sin(this.spin * 0.8 + sign);
+      this.#place(name, level.clone().multiply(roll), at);
+      this.bones[name].scale.setScalar(Math.max(0.001, size));
+    }
+  }
+
+  /** The pole on a king's back: strapped to him, but the straps give, so it leans less than he does. */
+  #banner(chest) {
+    const level = Q().setFromEuler(euler.set(0, euler.setFromQuaternion(chest, 'YXZ').y, 0, 'YXZ')).slerp(chest, 0.7);
+    this.#place('banner', level, V().copy(this.rest.banner).sub(this.rest.spine_03).applyQuaternion(chest).add(this.p.spine_03));
   }
 
   /** How a hand turns when it holds a handle: hold = [place along it, turn over the handle, weight]. */

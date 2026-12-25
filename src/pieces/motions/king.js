@@ -29,7 +29,7 @@ function idle(t) {
 }
 
 const walk = makeWalk({
-  time: 1.42, stride: 1.24, width: 0.135, turnout: 0.20, height: 0.978, bob: 0.016, sway: 0.034, twist: 6, counter: 5, roll: 2.6, lean: 3,
+  time: 1.66, stride: 1.18, width: 0.150, turnout: 0.22, height: 0.972, bob: 0.020, sway: 0.044, twist: 5, counter: 4, roll: 3.4, lean: 4,
   base: {
     chest: [0, -4, 0], head: [2, 2, 0], sword: [-0.46, 0.90, 0.06], blade: [-0.30, -0.52, -0.80], edge: [-0.1, -0.82, 0.55],
     face: [0.05, -0.75, 0.65], top: [-0.15, 0.6, 0.75], open: [0.35, 0],

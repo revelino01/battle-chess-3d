@@ -12,7 +12,7 @@ const OUTER = BOARD_SIZE + BORDER * 2;
 const GROUND = -0.62;
 
 export class Land {
-  constructor(scene, renderer, { shadow = 2048, light = true } = {}) {
+  constructor(scene, renderer, { shadow = 2048 } = {}) {
     this.scene = scene;
     this.group = new Group();
     this.group.name = 'land';
@@ -33,7 +33,7 @@ export class Land {
     this.group.add(this.sky);
     this.#board(tile, frame, random);
     this.#outside(rough, ground, random);
-    this.#lights(shadow, light);
+    this.#lights(shadow);
   }
 
   #board(tile, frame, random) {
@@ -95,7 +95,7 @@ export class Land {
     );
   }
 
-  #lights(shadow, light) {
+  #lights(shadow) {
     const key = new DirectionalLight(0xfff0e0, 2.5);
     key.position.set(5.2, 10.5, 3.6);
     key.castShadow = true;
@@ -114,18 +114,18 @@ export class Land {
     const eye = new DirectionalLight(0xfff4ea, 1.1);
     this.eye = eye;
     this.lights = [key, key.target, cold, warm, eye, new HemisphereLight(0xa9bddf, 0x3a2a22, 0.75)];
-    if (light) {
-      const lava = new PointLight(0xff5a1c, 7, 9, 1.8);
-      lava.position.set(0, 0.7, -7.4);
-      const frost = new PointLight(0x4d9dff, 6, 9, 1.8);
-      frost.position.set(0, 0.9, 7.4);
-      this.lava = lava;
-      this.lights.push(lava, frost);
-    }
+    const lava = new PointLight(0xff5a1c, 7, 9, 1.8);
+    lava.position.set(0, 0.7, -7.4);
+    const frost = new PointLight(0x4d9dff, 6, 9, 1.8);
+    frost.position.set(0, 0.9, 7.4);
+    this.lava = lava;
+    this.glows = [lava, frost];
+    this.lights.push(lava, frost);
     this.scene.add(...this.lights);
   }
 
-  setShadow(size) {
+  setLevel({ shadow: size, light }) {
+    for (const glow of this.glows) glow.visible = light;
     const { shadow } = this.key;
     if (shadow.mapSize.x === size) return;
     shadow.mapSize.setScalar(size);
@@ -137,7 +137,7 @@ export class Land {
     if (camera) this.eye.position.copy(camera.position).setY(camera.position.y * 0.45);
     this.sky.material.uniforms.uTime.value = time;
     for (const s of this.stones) s.userData.uniforms.uTime.value = time;
-    if (this.lava) this.lava.intensity = 7 + 1.4 * Math.sin(time * 5.1) * Math.sin(time * 2.3);
+    this.lava.intensity = 7 + 1.4 * Math.sin(time * 5.1) * Math.sin(time * 2.3);
   }
 
   dispose() {

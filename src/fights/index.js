@@ -257,7 +257,7 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
       quality = next;
       crowd.rate = next.idle ?? 30;
       store.keep = next.keep ?? 4;
-      store.size = next.size ?? 2048;
+      store.setSize(next.size ?? 2048);
       show.effects.setLevel(next);
       store.tidy();
     },
@@ -282,6 +282,11 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
       }
       linger(delta);
       show.update(delta, passed);
+    },
+
+    /** Models are being unpacked: frames are slower now than the device deserves. */
+    get unpacking() {
+      return Boolean(store.warming) && !store.busy;
     },
 
     get busy() {

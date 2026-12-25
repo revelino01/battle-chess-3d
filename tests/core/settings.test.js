@@ -3,9 +3,13 @@ import {
   DEFAULT_GAME_CHOICE,
   GAME_CHOICE_STORAGE_KEY,
   SOUND_MUTED_STORAGE_KEY,
+  GRAPHICS_STORAGE_KEY,
   loadGameChoice,
+  loadGraphics,
   loadSoundMuted,
+  nextGraphics,
   saveGameChoice,
+  saveGraphics,
   saveSoundMuted,
   validateGameChoice,
 } from '../../src/core/settings.js';
@@ -124,5 +128,26 @@ describe('settings', () => {
     const broken = createThrowingStorage();
     expect(saveSoundMuted(true, broken)).toBe(false);
     expect(loadSoundMuted(broken)).toBe(false);
+  });
+});
+
+describe('graphics setting', () => {
+  it('is Auto at first, and is remembered', () => {
+    const storage = createMemoryStorage();
+    expect(loadGraphics(storage)).toBe('auto');
+    expect(saveGraphics('low', storage)).toBe(true);
+    expect(loadGraphics(storage)).toBe('low');
+  });
+
+  it('ignores nonsense and a browser that stores nothing', () => {
+    expect(loadGraphics(createMemoryStorage({ [GRAPHICS_STORAGE_KEY]: 'ultra' }))).toBe('auto');
+    expect(saveGraphics('ultra', createMemoryStorage())).toBe(false);
+    expect(loadGraphics(createThrowingStorage())).toBe('auto');
+    expect(saveGraphics('high', createThrowingStorage())).toBe(false);
+    expect(loadGraphics(null)).toBe('auto');
+  });
+
+  it('the button goes round all three', () => {
+    expect(['auto', 'high', 'low'].map(nextGraphics)).toEqual(['high', 'low', 'auto']);
   });
 });

@@ -766,7 +766,7 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
       touch: window.matchMedia?.('(pointer: coarse)').matches,
     },
     onLevel(level) {
-      land.setShadow(level.shadow);
+      land.setLevel(level);
       onLevel?.(level);
     },
   });
@@ -865,6 +865,7 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
     }
 
     land.update(now / 1000, camera);
+    if (director?.unpacking) picture.forgive();
     picture.draw(real);
   }
 

@@ -1,5 +1,5 @@
 import { SkinnedMesh } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from '../models/fetch.js';
 import { fileOf } from './roster.js';
 
 /** Fetches models when they are first needed, and lets go of detailed ones that nobody looks at. */
@@ -7,7 +7,6 @@ export class Library {
   constructor(base, keep = 2) {
     this.base = base;
     this.keep = keep;
-    this.loader = new GLTFLoader();
     this.shelf = new Map();
   }
 
@@ -17,7 +16,7 @@ export class Library {
     let entry = this.shelf.get(file);
     if (entry) this.shelf.delete(file); // put it back at the end: used last
     else {
-      const ready = this.loader.loadAsync(this.base + file).then(({ scene }) => {
+      const ready = loadModel(this.base + file).then((scene) => {
         let mesh;
         scene.traverse((o) => { if (o.isSkinnedMesh) mesh = o; });
         return { scene, mesh };

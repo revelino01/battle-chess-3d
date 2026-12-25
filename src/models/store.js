@@ -56,9 +56,11 @@ export class Store {
     const missing = [];
     await Promise.all(keys.map(async (key) => {
       try {
-        const blob = await this.read(this.base + fileOf(key[0], key[1], true), { onBytes: (n) => { share.set(key, Math.min(0.9, n / typical * 0.9)); tell(); } });
+        const get = () => this.read(this.base + fileOf(key[0], key[1], true), { tries: 3, onBytes: (n) => { share.set(key, Math.min(0.9, n / typical * 0.9)); tell(); } });
+        let blob = await get();
+        const scene = await this.parse(blob).catch(async () => this.parse(blob = await get())); // arrived broken: once more
         this.bytes.light += blob.size ?? 0;
-        this.light.set(key, await this.parse(blob));
+        this.light.set(key, scene);
       } catch (error) {
         console.warn(`The light model ${key} could not be loaded.`, error);
         missing.push(key);
@@ -144,6 +146,15 @@ export class Store {
       while (this.busy) await nextFrame();
       this.renderer.initTexture(map);
     }
+  }
+
+  /** Textures may be wider now: open the models again that were made smaller. */
+  setSize(size) {
+    const wider = size > this.size;
+    this.size = size;
+    if (!wider || this.busy || !this.ready.size) return;
+    for (const key of [...this.ready.keys()]) this.#free(key);
+    this.#warm();
   }
 
   /** The body of a detailed model, or null when it is not in memory yet. */

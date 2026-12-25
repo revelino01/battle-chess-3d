@@ -76,6 +76,7 @@ export class Picture {
       this.composer.addPass(new UnrealBloomPass(new Vector2(1, 1), 0.22, 0.45, 1.0));
       this.composer.addPass(new OutputPass());
     }
+    this.frames = 0; // a new shadow picture at once
     this.resize(...this.size);
     this.onLevel(level);
   }

@@ -2,12 +2,13 @@ import { createGame } from './core/game.js';
 import { createBoardView } from './core/boardView.js';
 import { createUI } from './core/ui.js';
 import { createAIClient } from './core/ai/client.js';
-import { loadGameChoice, saveGameChoice } from './core/settings.js';
+import { loadGameChoice, loadGraphics, nextGraphics, saveGameChoice, saveGraphics } from './core/settings.js';
 import { createSound } from './core/sound.js';
 import { createFightDirector } from './fights/index.js';
 
 const canvas = document.getElementById('board-canvas');
-const game = createGame();
+// While working on the game, a position can be given in the address: ?fen=…
+const game = createGame(import.meta.env.DEV ? new URLSearchParams(location.search).get('fen') ?? undefined : undefined);
 const aiClient = createAIClient();
 const sound = createSound();
 
@@ -19,6 +20,7 @@ let animating = false;
 let fightActive = false;
 let fastMode = false;
 let loading = true;
+let graphics = loadGraphics();
 
 let gameMode = savedChoice.mode;
 let computerLevel = savedChoice.level;
@@ -33,6 +35,7 @@ let searchGeneration = 0;
 const boardView = createBoardView({
   canvas,
   onSquareClick: handleSquareClick,
+  graphics,
 });
 
 const director = createFightDirector({
@@ -57,6 +60,7 @@ const ui = createUI({
   onSkipFight: handleSkipFight,
   onToggleFastMode: handleToggleFastMode,
   onToggleSound: handleToggleSound,
+  onChangeGraphics: handleChangeGraphics,
   onRetryAI: handleRetryAI,
 });
 
@@ -113,6 +117,7 @@ function syncUI() {
     canUndo: canPlayerUndo(history),
     fastMode,
     soundMuted: sound.isMuted(),
+    graphics,
     loading,
     aiThinking,
     aiError,
@@ -122,6 +127,23 @@ function syncUI() {
 function syncAll() {
   refreshHighlights();
   syncUI();
+}
+
+/** Tell the director who may fight next, so that their detailed models are ready first. */
+function announceFights(first = []) {
+  if (loading || !director.expect) return;
+  const keys = [];
+  const add = (move) => {
+    if (!move.captured) return;
+    keys.push(move.color + move.piece, (move.color === 'w' ? 'b' : 'w') + move.captured);
+  };
+  first.forEach(add);
+  for (const row of game.board()) {
+    for (const cell of row) {
+      if (cell && cell.color === game.turn()) game.legalMoves(cell.square).forEach(add);
+    }
+  }
+  director.expect([...new Set(keys)]);
 }
 
 async function maybeStartComputerMove() {
@@ -255,6 +277,7 @@ async function executeMove(moveInput) {
   } else if (nextStatus.isCheck) {
     sound.play('check');
   }
+  announceFights();
 
   maybeStartComputerMove();
 }
@@ -264,9 +287,12 @@ async function handleSquareClick(clicked, groundSquare) {
   if (game.status().isGameOver) return;
   if (isComputerTurn()) return;
 
-  // The selected piece can hide a legal square behind it; favour the move there.
-  const hidesLegalMove =
-    clicked === selectedSquare && selectedMoves.some((m) => m.to === groundSquare);
+  // The selected piece, or an enemy that cannot be taken, can hide a legal square behind it;
+  // favour the move there.
+  const inTheWay =
+    clicked === selectedSquare ||
+    (game.get(clicked)?.color !== game.turn() && !selectedMoves.some((m) => m.to === clicked));
+  const hidesLegalMove = inTheWay && selectedMoves.some((m) => m.to === groundSquare);
   const square = hidesLegalMove ? groundSquare : clicked;
 
   if (selectedSquare) {
@@ -310,6 +336,7 @@ async function handleSquareClick(clicked, groundSquare) {
     selectedMoves = game.legalMoves(square);
     sound.play('select');
     refreshHighlights();
+    if (selectedMoves.some((m) => m.captured)) announceFights(selectedMoves);
   } else if (selectedSquare) {
     clearSelection();
     refreshHighlights();
@@ -403,6 +430,7 @@ function handleUndo() {
   clearSelection();
   boardView.syncFromBoard(game.board());
   syncAll();
+  announceFights();
 }
 
 function handleRetryAI() {
@@ -440,19 +468,36 @@ function handleToggleSound() {
   syncUI();
 }
 
+function handleChangeGraphics() {
+  graphics = nextGraphics(graphics);
+  saveGraphics(graphics);
+  boardView.setGraphics(graphics);
+  syncUI();
+}
+
 window.addEventListener('beforeunload', () => {
   aiClient.dispose();
 });
 
 async function init() {
   syncAll();
+  // Someone who has the models already should not see a flash of a banner.
+  let quiet = true;
   const loadingTimer = window.setTimeout(() => {
-    if (loading) ui.setLoading(true);
+    quiet = false;
+    if (loading) ui.setLoading(true, 0);
   }, 180);
 
+  let missing = [];
+  let failedLoad = false;
   try {
-    await director.load();
+    ({ missing = [] } = (await director.load({
+      onProgress(share) {
+        if (!quiet) ui.setLoading(true, share);
+      },
+    })) ?? {});
   } catch (err) {
+    failedLoad = true;
     console.error('Fight director load failed; using fallback pieces:', err);
   } finally {
     window.clearTimeout(loadingTimer);
@@ -461,8 +506,15 @@ async function init() {
 
   loading = false;
   boardView.syncFromBoard(game.board());
+  boardView.forgive();
   syncAll();
+  if (failedLoad) ui.showLoadError('The models could not be loaded. You can play with simple shapes.');
+  else if (missing.length > 0) ui.showLoadError('Some models could not be loaded; simple shapes take their place.');
+  announceFights();
   await openNewGameDialog({ isStartScreen: true });
 }
+
+// For looking at the game from outside while working on it; not in the finished site.
+if (import.meta.env.DEV) window.battle = { game, boardView, director, executeMove, syncAll };
 
 init();

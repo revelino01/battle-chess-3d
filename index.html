@@ -12,12 +12,13 @@
       <main class="stage" aria-label="3D chessboard">
         <canvas id="board-canvas" aria-label="Interactive chessboard"></canvas>
         <div id="loading-banner" class="loading-banner" role="status" aria-live="polite" hidden>
-          Loading pieces…
+          <span id="loading-text">Loading the armies…</span>
+          <span class="loading-bar" aria-hidden="true"><span id="loading-fill"></span></span>
         </div>
         <div id="mobile-hud" class="mobile-hud" aria-live="polite">
           <div class="turn-pill">
             <span id="mobile-turn-dot" class="turn-dot is-white" aria-hidden="true"></span>
-            <span id="mobile-turn-text">White to move</span>
+            <span id="mobile-turn-text">White (Ice) to move</span>
           </div>
           <span id="mobile-status-badge" class="status-badge" hidden></span>
         </div>
@@ -32,7 +33,7 @@
         <section class="status-card" aria-live="polite">
           <div class="turn-row">
             <span id="turn-dot" class="turn-dot is-white" aria-hidden="true"></span>
-            <span id="turn-text" class="turn-text">White to move</span>
+            <span id="turn-text" class="turn-text">White (Ice) to move</span>
           </div>
           <p id="status-text" class="status-text">Ready to play</p>
         </section>
@@ -63,6 +64,7 @@
             <span class="toggle-dot" aria-hidden="true"></span>
             <span>Sound</span>
           </button>
+          <button id="btn-graphics" class="btn" type="button">Graphics: Auto</button>
         </section>
 
         <section class="moves-section" aria-label="Move history">
@@ -118,10 +120,10 @@
             <legend class="option-label">Play as</legend>
             <div class="segmented-row segmented-3" role="group" aria-label="Your side">
               <button class="choice-btn" type="button" data-side="w" aria-pressed="true">
-                White
+                White (Ice)
               </button>
               <button class="choice-btn" type="button" data-side="b" aria-pressed="false">
-                Black
+                Black (Volcano)
               </button>
               <button class="choice-btn" type="button" data-side="random" aria-pressed="false">
                 Random

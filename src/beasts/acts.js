@@ -41,6 +41,7 @@ export const ACTS = {
   knight: {
     make: (army, model) => new Knight(army, model),
     move: 'Ride',
+    standing,
     idle: (rig, t) => rig.pose(standing(rig, t)),
     go: (rig, t) => {
       rig.round ??= new Round(rig);

@@ -2,21 +2,10 @@
 
 | File | Made from | Author | License |
 |---|---|---|---|
-| `army.glb` | [KayKit: Adventurers Character Pack 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) | Kay Lousberg, [kaylousberg.com](https://www.kaylousberg.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `duel/ice.glb`, `duel/volcano.glb` | Body, skeleton and skin weights: [MakeHuman / MPFB 2](https://github.com/makehumancommunity/mpfb2) base mesh, body targets and game engine rig. Everything else: made for this project | MakeHuman community; this project | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) for the MakeHuman data |
 | `beasts/rook-*.glb` | Nothing from outside: towers, dragons, skeletons, textures and movement were made for this project | This project | |
 | `beasts/knight-*.glb` | The body under the rider's armour comes from MakeHuman (MPFB 2 base mesh, targets, rig, weights); horse, armour, cloth, weapons, textures and movement were made for this project | [MPFB 2](https://github.com/makehumancommunity/mpfb2) assets; the rest: this project | CC0 1.0 |
 | `pieces/*.glb` | The same MakeHuman / MPFB 2 data with other body targets. Everything else: made for this project | MakeHuman community; this project | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) for the MakeHuman data |
-
-## The chess pieces (`army.glb`)
-
-The license was checked in the pack's own `LICENSE.txt`: "Creative Commons Zero, CC0 ...
-free to use in personal, educational and commercial projects". Credit is not required.
-
-Used from the pack: body parts, weapons, shields, the skeleton and 32 animation clips
-(the dodge clips without the distance they travel, which the fights add themselves).
-Made for this project: the crowns, mitre, tower helm, horse head and gown, and the
-colours of both sides. `tools/build-army.mjs` rebuilds the file from the pack.
 
 ## The duel (`duel/`)
 

@@ -1,125 +1,249 @@
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { Actor } from './actor.js';
-import { createArmy } from './army.js';
+// The fight director: pieces for the board, ordinary moves and captures (see docs/DESIGN.md).
+import { Vector3 } from 'three';
+import { squareToWorld } from '../core/coords.js';
+import { Clock, clamp01, smooth } from '../duel/tracks.js';
+import { surroundings } from '../duel/arena.js';
+import { LEVELS } from '../duel/quality.js';
+import { ARMY, LIKELY, Store } from '../models/store.js';
 import { FightCamera } from './camera.js';
-import { Effects } from './effects.js';
-import { chooseFight } from './fights.js';
-import { Stage } from './stage.js';
-import { smooth, Timeline } from './timeline.js';
+import { Crowd } from './crowd.js';
+import { HEIGHT, Shape, makeFighter } from './fighters.js';
+import { moveOf, tallest } from './moves.js';
+import { sceneFor } from './scenes.js';
+import { Show } from './show.js';
 
-const ARMY_URL = `${import.meta.env?.BASE_URL ?? '/'}assets/army.glb`;
-const MAX_STEP = 0.1; // a stalled tab must not jump over the whole fight
+/** How long the viewer watches in fast mode, in seconds. */
+const FAST = { capture: 1.8, move: 0.5 };
+const SINK = 0.34; // seconds for a piece in the way to go down
+const DEEP = 1.75;
+const LINGER = 0.5; // a piece that has just moved lets its clothes come to rest
 
-/** Board square name to world position on the playing surface. */
-function squarePosition(square, y) {
-  return { x: square.charCodeAt(0) - 97 - 3.5, y, z: 3.5 - (Number(square[1]) - 1) };
-}
+const place = (square) => {
+  const { x, z } = squareToWorld(square);
+  return new Vector3(x, 0, z);
+};
 
-/** Shrinks our own pieces that stand between the camera and the fight. */
-function clearView(characters, scene, stage, timeline) {
-  const { camera, attacker, victim } = stage;
-  const blockers = scene.children.filter((object) => {
-    if (!characters.has(object) || object === attacker.object || object === victim.object) return false;
-    const offset = object.position.clone().sub(camera.target).setY(0);
-    const towards = offset.dot(camera.side);
-    const along = offset.dot(stage.forward);
-    const inFront = towards > 0.3 && towards < camera.distance && Math.abs(along) < 1.5;
-    const inTheWay = Math.abs(towards) <= stage.clearance && Math.abs(along) < 1.5;
-    return inFront || inTheWay;
-  }).map((object) => ({ object, scale: object.scale.clone() }));
-  const resize = (k) => blockers.forEach(({ object, scale }) => object.scale.copy(scale).multiplyScalar(Math.max(0.001, k)));
-  if (blockers.length) {
-    timeline.tween(0, Math.min(0.35, timeline.end * 0.25), (k) => resize(1 - k));
-    timeline.tween(timeline.end - Math.min(0.35, timeline.end * 0.2), timeline.end, resize, smooth);
-  }
-  return () => blockers.forEach(({ object, scale }) => object.scale.copy(scale));
-}
-
-export function createFightDirector({ scene, camera, sound }) {
-  const characters = new WeakMap(); // object given to core -> Character
-  let army = null;
+export function createFightDirector({ scene, camera, renderer = null, sound = null, base, store: given = null, level = LEVELS[2] }) {
+  const store = given ?? new Store({ base: base ?? import.meta.env?.BASE_URL ?? '/', renderer });
+  let quality = level;
   let fast = false;
-  let fight = null;
+  let act = null; // the move or the fight that is on
+  let disposed = false;
+  const solos = new Map(); // light bodies that can leave the crowd: 'wp' -> fighter
+  const guests = []; // bodies that stay a moment longer in place of the piece
+  const moods = {};
+  const sharp = () => Math.min(quality.sharp ?? 8, renderer?.capabilities?.getMaxAnisotropy?.() ?? 1);
+  const look = (color) => ({ sharp: sharp(), environment: renderer?.isWebGLRenderer ? (moods[color] ??= surroundings(renderer, ARMY[color] === 'volcano')) : null });
 
-  /** Sound is an extra: without it, or when it fails, the fight goes on. */
-  function play(name, options) {
-    try {
-      sound?.play(name, options);
-    } catch (error) {
-      console.warn(`Sound "${name}" failed.`, error);
+  const crowd = new Crowd(store, look);
+  const show = new Show(scene, sound, quality);
+  const lens = new FightCamera(camera);
+  store.make = (color, type, model) => makeFighter(type, color, model, { ...look(color), shared: true });
+
+  /** The body that everybody sees on a square, hidden while another one stands in for it. */
+  const twinOf = (object) => object.children[0];
+
+  function solo(color, type) {
+    const key = color + type;
+    if (!solos.has(key)) solos.set(key, makeFighter(type, color, store.light.get(key), look(color)));
+    return solos.get(key);
+  }
+
+  function dismiss(guest) {
+    const i = guests.indexOf(guest);
+    if (i >= 0) guests.splice(i, 1);
+    guest.fighter.group.removeFromParent();
+    guest.fighter.restore();
+    if (guest.object) twinOf(guest.object).visible = true;
+  }
+
+  /** Someone to act for a piece: { fighter, object }. */
+  function borrow({ type, color, object }, detail) {
+    if (!crowd.pieces.has(object)) return { fighter: new Shape(type, color, object), object: null };
+    const fighter = (detail && store.detailed(color, type)) || solo(color, type);
+    for (const guest of guests.filter((g) => g.fighter === fighter || g.object === object)) dismiss(guest);
+    fighter.restore();
+    scene.add(fighter.group);
+    fighter.put(object.position.x, object.position.z, object.rotation.y);
+    fighter.idle(crowd.clockOf(object));
+    fighter.settle(24);
+    twinOf(object).visible = false;
+    return { fighter, object };
+  }
+
+  /** The piece itself is back; its stand-in may stay until its clothes hang still. */
+  function giveBack({ fighter, object }, at) {
+    if (!object) {
+      fighter.restore();
+      return;
+    }
+    const guest = { fighter, object, left: LINGER, at };
+    guests.push(guest);
+    if (!at) dismiss(guest);
+  }
+
+  function linger(delta) {
+    for (const guest of [...guests]) {
+      const { fighter, object, at } = guest;
+      guest.left -= delta;
+      if (guest.left <= 0 || !object.parent) { dismiss(guest); continue; }
+      fighter.put(at.x, at.z, object.rotation.y);
+      fighter.idle(crowd.clockOf(object));
+      fighter.write(delta);
+      fighter.glow?.(crowd.clock);
     }
   }
 
-  function start({ attacker, victim, to }) {
-    const timeline = new Timeline();
-    const a = new Actor(attacker, characters.get(attacker.object));
-    const v = new Actor(victim, characters.get(victim.object));
-    const view = new FightCamera(camera);
-    const effects = new Effects(scene);
-    const { x, y, z } = squarePosition(to, a.position.y);
-    const destination = a.position.clone().set(x, y, z);
-    let clear = () => {};
-    // Everything a fight touches is undone here, whether it ended, was skipped or broke.
-    const cleanUp = () => {
-      clear();
-      effects.dispose();
-      a.restore(destination);
-      v.restore();
-      view.restore();
-      // Core removes the victim next. Hide it so it cannot flash back up before then.
-      victim.object.visible = false;
-    };
-    try {
-      const stage = new Stage({ timeline, camera: view, effects, attacker: a, victim: v, destination, play });
-      chooseFight(a, v, fast)(stage, { fast });
-      clear = clearView(characters, scene, stage, timeline);
-    } catch (error) {
-      cleanUp();
-      throw error;
-    }
-    return { timeline, view, effects, actors: [a, v], victimVisible: v.home.visible, cleanUp };
+  /** Everybody on the board except `not`. */
+  const others = (not) => [...crowd.pieces].filter(([object]) => object.parent && !not.includes(object)).map(([object, { type, color }]) => ({ type, color, object }));
+
+  function finish(done = act) {
+    if (!done || act !== done) return;
+    act = null;
+    store.busy = false;
+    done.finish();
+    done.resolve();
   }
 
-  function finish(error) {
-    const done = fight;
-    if (!done) return;
-    fight = null;
-    done.timeline.stop();
-    done.cleanUp();
-    if (error) done.reject(error);
-    else done.resolve();
+  /** Runs `scene.show` on its clock until the end. rate: how much faster than written. */
+  function perform({ stage, rate, bodies, finish: after, film = null }) {
+    const clock = new Clock(fast ? [] : stage.slow ?? []);
+    return new Promise((resolve) => {
+      store.busy = true;
+      act = { stage, clock, rate, bodies, film, seen: 0, last: 0, finish: after, resolve, length: clock.duration(stage.end) / rate };
+      try {
+        step(act, 0);
+      } catch (error) {
+        console.error('A scene could not start:', error);
+        finish();
+      }
+    });
+  }
+
+  function step(now, delta) {
+    const { stage, clock, bodies } = now;
+    now.seen += delta;
+    const before = clock.time;
+    clock.advance(delta * now.rate);
+    const t = Math.min(clock.time, stage.end);
+    const passed = t - before;
+    stage.show(t);
+    const slow = clock.rateAt(t);
+    for (const { fighter } of bodies) {
+      if (fighter.simple) continue;
+      if (fighter.type === 'b') fighter.haste = 1.4 + (stage.hit ? 9 * Math.exp(-(((t - stage.hit + 0.5) / 0.5) ** 2)) : 0);
+      fighter.write(Math.max(0, passed));
+      fighter.glow?.(crowd.clock);
+      if (stage.hit) show.follow(fighter, t);
+    }
+    for (const event of stage.events) if (event.t > now.last && event.t <= t) show.run(event, stage, slow);
+    now.last = t;
+    now.film?.(t, now, delta);
+    if (clock.time >= stage.end) finish(now);
+    return passed;
   }
 
   return {
-    async load() {
-      try {
-        army = createArmy(await new GLTFLoader().loadAsync(ARMY_URL));
-      } catch (error) {
-        // The game stays playable: createPiece returns null and core draws shapes.
-        console.warn('Characters could not be loaded, using simple shapes.', error);
-      }
+    store,
+
+    /** Light models first; the board can be drawn when this is done. onProgress(0..1). */
+    async load({ onProgress } = {}) {
+      const missing = await store.loadLight(onProgress);
+      if (missing.length === LIKELY.length) throw new Error('No model could be loaded.');
+      return { missing };
+    },
+
+    /** Detailed models in the background; pairs that may meet soon come first: ['wp', 'bn', ...]. */
+    expect(keys = []) {
+      if (!disposed) store.want(keys);
     },
 
     createPiece(type, color) {
-      const character = army?.create(type, color);
-      if (!character) return null;
-      characters.set(character.object, character);
-      return character.object;
+      return crowd.create(type, color);
     },
 
-    async playCapture(ctx) {
+    /**
+     * An ordinary move. pieces: [{ type, color, object, from, to }]; two of them when castling.
+     * Core puts the pieces on their squares afterwards.
+     */
+    playMove({ pieces, promotion = null }) {
       finish();
-      const current = start(ctx);
-      fight = current;
+      const castling = pieces.length > 1;
+      const bodies = pieces.map((piece) => borrow(piece, false));
+      const rest = others(pieces.map((p) => p.object));
+      const parts = pieces.map((piece, i) => {
+        const { fighter, object } = bodies[i];
+        const [from, to] = [place(piece.from), place(piece.to)];
+        return moveOf(fighter, from, to, () => (object ? crowd.clockOf(object) : 0), { above: tallest(from, to, rest), castling });
+      });
+      const end = Math.max(...parts.map((p) => p.end));
+      const stage = {
+        end, attacker: bodies[0].fighter,
+        events: parts.flatMap((p, i) => p.events.map((e) => ({ ...e, body: i }))),
+        show: (t) => parts.forEach((p) => p.show(Math.min(t, p.end))),
+      };
+      return perform({
+        stage, bodies, rate: fast ? end / FAST.move : 1,
+        finish() {
+          bodies.forEach((body, i) => {
+            const at = place(pieces[i].to);
+            giveBack(body, promotion ? null : at);
+          });
+          if (promotion) show.crown(pieces[0].color, place(pieces[0].to));
+        },
+      });
+    },
+
+    playCapture({ attacker, victim, to, promotion = null }) {
+      finish();
+      const from = place(attacker.square);
+      const at = place(victim.square);
+      const goal = place(to);
+      const one = borrow(attacker, true);
+      const two = borrow(victim, true);
+      const clocks = { attacker: () => crowd.clockOf(attacker.object), victim: () => crowd.clockOf(victim.object) };
+      const rest = others([attacker.object, victim.object]);
+      let sunk = [];
+      const restore = () => {
+        for (const { object } of sunk) object.position.y = 0;
+        lens.stop();
+        show.clear();
+        two.fighter.restore();
+        if (two.object) { // the victim is gone; core takes its piece away now
+          two.fighter.group.removeFromParent();
+          two.object.visible = false;
+        } else victim.object.visible = false;
+        giveBack(one, promotion ? null : goal);
+        if (promotion) show.crown(attacker.color, goal);
+      };
       try {
-        await new Promise((resolve, reject) => Object.assign(current, { resolve, reject }));
-      } finally {
-        // Still ahead of core's next step, and no frame is drawn in between, so
-        // the object is handed back exactly as it came.
-        ctx.victim.object.visible = current.victimVisible;
+        const stage = sceneFor({ attacker: one.fighter, victim: two.fighter, from, at, to: goal, clocks, fast });
+        stage.from0 = from;
+        stage.at0 = at;
+        one.fighter.settle(24);
+        two.fighter.settle(24);
+        const near = rest.map(({ type, object }) => ({ type, object, x: object.position.x, z: object.position.z, h: HEIGHT[type] }));
+        const hidden = lens.start(stage, near);
+        sunk = near.filter((piece) => hidden.includes(piece) || inTheWay(piece, from, at, goal, attacker.type));
+        const length = new Clock(fast ? [] : stage.slow).duration(stage.end) / (stage.rate ?? 1);
+        const rate = (stage.rate ?? 1) * (fast ? Math.max(1, length / FAST.capture) : 1);
+        return perform({
+          stage, bodies: [one, two], rate, finish: restore,
+          film(t, now, delta) {
+            const left = now.length - now.seen;
+            const hurry = fast ? 2.4 : 1;
+            const down = Math.min(smooth(now.seen * hurry / SINK), smooth(left * hurry / SINK));
+            for (const { object, h } of sunk) object.position.y = -Math.min(DEEP, h + 0.15) * down;
+            lens.film(t, now.seen * hurry, left * hurry, delta, show.shake);
+          },
+        });
+      } catch (error) {
+        restore();
+        return Promise.reject(error);
       }
     },
 
+    /** Ends the fight at once. Core puts the pieces where they belong. */
     skip() {
       finish();
     },
@@ -128,30 +252,64 @@ export function createFightDirector({ scene, camera, sound }) {
       fast = Boolean(enabled);
     },
 
-    update(deltaSeconds) {
-      const delta = Math.max(0, deltaSeconds || 0);
-      const current = fight;
-      let fightDelta = delta;
-      if (current) {
+    /** A level of duel/quality.js, with idle (poses a second), keep and size for models. */
+    setQuality(next) {
+      quality = next;
+      crowd.rate = next.idle ?? 30;
+      store.keep = next.keep ?? 4;
+      store.size = next.size ?? 2048;
+      show.effects.setLevel(next);
+      store.tidy();
+    },
+
+    /** Point sprites are sized in pixels. */
+    resize(pixelHeight) {
+      show.effects.resize(pixelHeight);
+    },
+
+    update(delta) {
+      if (disposed) return;
+      crowd.update(delta);
+      let passed = 0;
+      if (act) {
+        const now = act;
         try {
-          fightDelta = current.timeline.advance(Math.min(delta, MAX_STEP));
-          if (current === fight) { // a cue may have ended it
-            current.actors.forEach((actor) => actor.apply());
-            current.view.update(Math.min(delta, MAX_STEP));
-            current.effects.update(fightDelta);
-            if (current.timeline.finished) finish();
-          }
+          passed = step(now, delta);
         } catch (error) {
-          finish(error);
+          console.error('A scene broke off:', error);
+          finish(now);
         }
       }
-      // Only pieces still on the board are animated; core drops the rest.
-      for (const object of scene.children) {
-        const character = characters.get(object);
-        if (!character) continue;
-        const fighting = current && current.actors.some((actor) => actor.object === object);
-        character.update(fighting ? fightDelta : delta);
-      }
+      linger(delta);
+      show.update(delta, passed);
+    },
+
+    get busy() {
+      return Boolean(act);
+    },
+
+    dispose() {
+      if (disposed) return;
+      finish();
+      disposed = true;
+      for (const guest of [...guests]) dismiss(guest);
+      for (const fighter of solos.values()) fighter.dispose();
+      solos.clear();
+      crowd.dispose();
+      show.dispose();
+      store.dispose();
+      for (const mood of Object.values(moods)) mood.dispose();
     },
   };
+}
+
+/** Pieces that the fight itself would run into go down as well. */
+function inTheWay({ x, z }, from, at, to, type) {
+  const near = (a, b, room) => {
+    const way = b.clone().sub(a);
+    const k = clamp01(((x - a.x) * way.x + (z - a.z) * way.z) / Math.max(1e-6, way.lengthSq()));
+    return Math.hypot(x - a.x - way.x * k, z - a.z - way.z * k) < room;
+  };
+  if (type === 'r') return false; // it flies
+  return near(from, at, type === 'n' ? 0.60 : 0.42) || near(at, to, 0.42);
 }

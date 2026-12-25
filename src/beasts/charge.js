@@ -20,9 +20,11 @@ export function standing(rig, t) {
 export class Charge {
   /**
    * dx, dz: where to, in squares, in the knight's own space. room: how many metres are free
-   * behind the target; side: which way the circle goes.
+   * behind the target; side: which way the circle goes. loop: whether he rides a circle at all,
+   * or stops on the square. mark: how high the lance strikes; front: from the middle of the
+   * target to what the lance meets.
    */
-  constructor(rig, dx, dz, { fast = false, room = 9, side = 1 } = {}) {
+  constructor(rig, dx, dz, { fast = false, room = 9, side = 1, loop: round = !fast, mark = CHEST, front = 0.12 } = {}) {
     this.rig = rig;
     this.fast = fast;
     this.goal = V(dx * SQUARE, 0, dz * SQUARE);
@@ -32,7 +34,7 @@ export class Charge {
     let pieces = [{ length: far }];
     const top = 8.6 + 1.6 * smooth((far - 12) / 6); // a long run is a fast one
     let most = () => top;
-    if (!fast) {
+    if (round) {
       const bend = { length: CIRCLE, turn: side * Math.PI * 2 };
       const loop = new Path([bend]);
       const slip = loop.spots[loop.spots.length - 1].z; // a circle with soft ends does not quite close
@@ -42,12 +44,12 @@ export class Charge {
       const [a, b] = [start + CIRCLE * 0.22, start + CIRCLE * 0.86];
       most = (s) => (s < a ? top : s < b ? 4.3 : 3.2);
     }
-    this.ride = new Ride(new Path(pieces), most, rig.homes, { wait, push: 9.5, brake: fast ? 15 : 9 });
+    this.ride = new Ride(new Path(pieces), most, rig.homes, { wait, push: 9.5, brake: round ? 9 : 15 });
     this.turn = about(Y, this.heading);
     // The blow falls when the point of the lance reaches the target.
-    this.mark = V(0, CHEST, far - 0.12);
+    this.mark = V(0, mark, far - front);
     const reach = rig.lanceTip;
-    let hit = this.ride.when(Math.max(0.05, far - reach - 0.30));
+    let hit = this.ride.when(Math.max(0.05, far - reach - 0.18 - front));
     for (let i = 0; i < 60; i++) {
       this.at = { hit: 1e9 };
       rig.pose(this.state(hit, 0, true));

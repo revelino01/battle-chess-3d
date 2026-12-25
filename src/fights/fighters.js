@@ -13,16 +13,16 @@ import { clamp01, mix, smooth } from '../duel/tracks.js';
 import { ARMY } from '../models/store.js';
 import { REST } from '../pieces/clip.js';
 import { ROSTER } from '../pieces/roster.js';
+import { KING, SHARE, scaleOf } from '../pieces/sizes.js';
 import { makeWalk } from '../pieces/walk.js';
 
-const RANK = { p: 'pawn', b: 'bishop', q: 'queen', k: 'king' };
-const BEAST = { n: 'knight', r: 'rook' };
-/** Squares for each metre of the model. A rank is told by its height; nobody leaves the square. */
-export const SCALE = { p: 0.54, b: 0.60, q: 0.625, k: 0.655, n: 1 / SQUARE, r: 1 / SQUARE };
-/** How tall each piece stands, weapons included, in squares. */
-export const HEIGHT = { p: 1.01, b: 1.44, q: 1.44, k: 1.60, n: 1.41, r: 1.36 };
-/** From the middle of a person to what a weapon meets, in squares. */
-const FRONT = { p: 0.088, b: 0.094, q: 0.097, k: 0.105 };
+export const RANK = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+/** How tall each piece stands from its feet to its crown, in squares. */
+export const TALL = Object.fromEntries(Object.entries(RANK).map(([type, rank]) => [type, KING * SHARE[rank]]));
+/** The same with the lance, the staff, the banner and the halo. */
+export const HEIGHT = { p: 0.95, b: 1.42, q: 1.45, k: 1.66, n: 1.80, r: 1.31 };
+/** From the middle of a person to what a weapon meets, in metres of the model. */
+const FRONT = 0.158;
 
 const UP = new Vector3(0, 1, 0);
 export const homeYaw = (color) => (color === 'w' ? Math.PI : 0);
@@ -45,12 +45,12 @@ export function shifted(p, z) {
 /** Shared by all: a place on the board and a look. */
 class Fighter {
   constructor(type, color) {
-    Object.assign(this, { type, color, army: ARMY[color], scale: SCALE[type], height: HEIGHT[type] });
+    Object.assign(this, { type, color, army: ARMY[color], scale: scaleOf(ARMY[color], RANK[type]), height: HEIGHT[type], tall: TALL[type] });
   }
 
   /** From its middle to its skin on the side of `from`, in squares. */
   front() {
-    return FRONT[this.type];
+    return FRONT * this.scale;
   }
 
   /** How high a lance strikes it, in squares. */
@@ -243,7 +243,7 @@ export class Human extends Fighter {
 
   /** Under the tower: `room` squares are left between the stone and the board. */
   crushed(room) {
-    const k = clamp01(room / (this.height * 0.92));
+    const k = clamp01(room / (this.tall * 0.96));
     this.group.visible = k > 0.05;
     this.group.scale.set(this.scale * (1 + 0.15 * (1 - k)), this.scale * Math.max(0.03, k), this.scale * (1 + 0.15 * (1 - k)));
     this.group.updateMatrixWorld(true);
@@ -270,7 +270,7 @@ function carryStaff(p, { late }) {
 class Beast extends Fighter {
   constructor(type, color, scene) {
     super(type, color);
-    this.kind = ACTS[BEAST[type]];
+    this.kind = ACTS[RANK[type]];
     this.rig = this.kind.make(this.army, scene);
     this.group = this.rig.group;
     this.mesh = this.rig.mesh;
@@ -279,6 +279,11 @@ class Beast extends Fighter {
   dress(sharp, environment) {
     dressBeast(this.rig, sharp, environment, this.kind.low);
     this.glow = this.rig.glow;
+  }
+
+  /** How much larger it is than the models were made for. */
+  get grown() {
+    return this.scale * SQUARE;
   }
 
   idle(clock) {
@@ -321,17 +326,17 @@ export class Knight extends Beast {
   /** The horse is long and narrow. */
   front(from) {
     const at = this.inside(from).setY(0).normalize();
-    return 1 / Math.hypot(at.x / 0.13, at.z / 0.34);
+    return this.grown / Math.hypot(at.x / 0.13, at.z / 0.34);
   }
 
   get breast() {
-    return 0.56;
+    return 0.56 * this.grown;
   }
 
   target(from) {
     const at = this.group.position.clone();
     const way = from.clone().sub(at).setY(0).normalize();
-    return at.addScaledVector(way, this.front(from)).setY(0.54);
+    return at.addScaledVector(way, this.front(from)).setY(0.54 * this.grown);
   }
 
   get middle() {
@@ -370,7 +375,7 @@ export class Knight extends Beast {
   }
 
   crushed(room) {
-    const k = clamp01(room / (this.height * 0.88));
+    const k = clamp01(room / (this.tall * 0.96));
     this.group.visible = k > 0.06;
     this.rig.fate({ stiff: 1 - k, gone: 0.5 * (1 - k) });
     this.group.scale.set(this.scale, this.scale * Math.max(0.03, k), this.scale);
@@ -385,13 +390,13 @@ export class Rook extends Beast {
   }
 
   get breast() {
-    return 0.61;
+    return 0.61 * this.grown;
   }
 
   target(from) {
     const at = this.group.position.clone();
     const way = from.clone().sub(at).setY(0).normalize();
-    return at.addScaledVector(way, this.front(from)).setY(0.61);
+    return at.addScaledVector(way, this.front(from)).setY(0.61 * this.grown);
   }
 
   get middle() {
@@ -420,7 +425,7 @@ export class Rook extends Beast {
   }
 
   crushed(room, after, clock) {
-    const near = clamp01(1 - room / this.height);
+    const near = clamp01(1 - room / this.tall);
     this.kind.idle(this.rig, clock);
     if (near > 0) this.rig.crumble(near * 0.35 + Math.max(0, after) * 1.6);
     this.rig.fate({ stiff: near, gone: near });
@@ -428,7 +433,7 @@ export class Rook extends Beast {
   }
 
   #sink(k) {
-    this.group.position.y = -0.62 * smooth(k);
+    this.group.position.y = -0.66 * smooth(k);
     this.group.visible = k < 1;
     this.group.updateMatrixWorld(true);
   }
@@ -437,7 +442,7 @@ export class Rook extends Beast {
 /** A simple shape without joints, used when a model is missing. The object itself moves. */
 export class Shape {
   constructor(type, color, object) {
-    Object.assign(this, { type, color, army: ARMY[color], group: object, simple: true, height: 0.9 });
+    Object.assign(this, { type, color, army: ARMY[color], group: object, simple: true, height: 0.9, tall: 0.9 });
     this.size = object.scale.clone();
     this.turn = object.quaternion.clone();
   }

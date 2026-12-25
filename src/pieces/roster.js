@@ -1,4 +1,4 @@
-// Who there is, how tall they stand, and how their clothes and weapons behave.
+// Who there is, and how their clothes and weapons behave.
 import bishop from './motions/bishop.js';
 import king from './motions/king.js';
 import pawn from './motions/pawn.js';
@@ -19,18 +19,18 @@ const BACK = (legs) => [
 
 export const ROSTER = {
   king: {
-    scale: 1.13, motions: king,
+    motions: king,
     kit: { bladeLength: 1.16, cloth: { skirt: { dense: true, bodies: ROBE, wind: 0.3, pull: 0.1, memory: 0.05 }, cape: { dense: true, bodies: BACK(0.175), wind: 0.5, pull: 0.4, memory: 0.012 } } },
   },
   queen: {
-    scale: 1.06, motions: queen,
+    motions: queen,
     kit: { offHand: 'blade', bladeLength: 0.50, cloth: { skirt: { dense: true, bodies: ROBE, wind: 0.4, pull: 0.2, memory: 0.035 } } },
   },
   bishop: {
-    scale: 1.02, motions: bishop,
+    motions: bishop,
     kit: { bladeLength: 0.84, cloth: { robe: { dense: true, bodies: LONG, wind: 0.25, pull: 0.1, memory: 0.045 } } },
   },
-  pawn: { scale: 0.96, motions: pawn, kit: {} },
+  pawn: { motions: pawn, kit: {} },
 };
 
 /** Where a model lives, from the site's base folder. */

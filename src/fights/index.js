@@ -299,6 +299,11 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
       return Boolean(act);
     },
 
+    /** Where the scene that is on is, in its own seconds: { t, hit, end }, or null. */
+    get moment() {
+      return act && { t: act.last, hit: act.stage.hit, end: act.stage.end };
+    },
+
     dispose() {
       if (disposed) return;
       finish();

@@ -22,12 +22,12 @@ export class Charge {
    * dx, dz: where to, in squares, in the knight's own space. room: how many metres are free
    * behind the target; side: which way the circle goes. loop: whether he rides a circle at all,
    * or stops on the square. mark: how high the lance strikes; front: from the middle of the
-   * target to what the lance meets.
+   * target to what the lance meets; square: metres of the model for a square of the board.
    */
-  constructor(rig, dx, dz, { fast = false, room = 9, side = 1, loop: round = !fast, mark = CHEST, front = 0.12 } = {}) {
+  constructor(rig, dx, dz, { fast = false, room = 9, side = 1, loop: round = !fast, mark = CHEST, front = 0.12, square = SQUARE } = {}) {
     this.rig = rig;
     this.fast = fast;
-    this.goal = V(dx * SQUARE, 0, dz * SQUARE);
+    this.goal = V(dx * square, 0, dz * square);
     this.heading = Math.atan2(dx, dz);
     const far = this.goal.length();
     const wait = fast ? 0.10 : 1.02;

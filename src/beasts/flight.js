@@ -6,8 +6,8 @@ import { Clock, Track, clamp01, mix, pulse, smooth } from '../duel/tracks.js';
 import { Q, RAD, SQUARE, V, X, Y, about } from './rig.js';
 
 const TAU = Math.PI * 2;
-/** The foot of the tower rises over the tallest piece (1.6 squares) with room to spare. */
-export const CLEAR = 1.6 * SQUARE + 0.14;
+/** The foot of the tower rises over the tallest piece (a lance of 1.8 squares) with room to spare. */
+export const CLEAR = 1.8 * SQUARE + 0.26;
 export const CARRY = CLEAR + 0.30;
 
 /** How long each part takes. `road` is the time for the first square and for each one after it. */
@@ -20,12 +20,12 @@ const PACE = {
 const PERCH = { ice: 0.60, volcano: 0.60 };
 
 export class Flight {
-  /** dx, dz: where to, in squares, in the rook's own space (z ahead, x left). */
-  constructor(rook, dx, dz, { fast = false } = {}) {
+  /** dx, dz: where to, in squares, in the rook's own space (z ahead, x left). square: how many of its metres they are. */
+  constructor(rook, dx, dz, { fast = false, square = SQUARE } = {}) {
     this.rook = rook;
     this.pace = fast ? PACE.fast : PACE.full;
     this.fast = fast;
-    this.goal = V(dx * SQUARE, 0, dz * SQUARE);
+    this.goal = V(dx * square, 0, dz * square);
     this.squares = Math.hypot(dx, dz);
     this.way = this.goal.clone().normalize();
     this.heading = Math.atan2(this.way.x, this.way.z);
@@ -100,7 +100,7 @@ export class Flight {
   #plan() {
     const { at } = this;
     // Breaks loose, sags as the animal takes the weight, then climbs.
-    this.rise = new Track([{ t: 0, v: [0] }, { t: 0.17, v: [0.36] }, { t: 0.33, v: [0.26] }, { t: 0.62, v: [2.10] }, { t: 0.90, v: [CARRY - 0.10] }, { t: 1.12, v: [CARRY], stop: true }]);
+    this.rise = new Track([{ t: 0, v: [0] }, { t: 0.17, v: [0.36] }, { t: 0.33, v: [0.26] }, { t: 0.62, v: [2.40] }, { t: 0.90, v: [CARRY - 0.10] }, { t: 1.12, v: [CARRY], stop: true }]);
     this.step = 1 / 240;
     const count = Math.ceil(at.end / this.step) + 2;
     this.sway = new Float32Array(count);

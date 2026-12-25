@@ -4,6 +4,7 @@ import { Actor } from '../../src/pieces/actor.js';
 import { BACK_ROW, setUp } from '../../src/pieces/board.js';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ARMIES, RANKS, ROSTER } from '../../src/pieces/roster.js';
+import { SHARE } from '../../src/pieces/sizes.js';
 import { bonesOf, depth, load, open, pathOf, play, triangles } from './load.js';
 
 const ALL = ARMIES.flatMap((army) => RANKS.map((rank) => [army, rank]));
@@ -133,7 +134,7 @@ describe('the board', () => {
   });
 
   it('ranks by height: king, queen, bishop, pawn', () => {
-    const heights = RANKS.map((rank) => ROSTER[rank].scale);
+    const heights = RANKS.map((rank) => SHARE[rank]);
     expect(RANKS).toEqual(['king', 'queen', 'bishop', 'pawn']);
     expect([...heights].sort((a, b) => b - a)).toEqual(heights);
   });

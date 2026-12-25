@@ -203,10 +203,11 @@ export class Knight extends Rig {
   #tail(o, flat) {
     const { body, t } = o;
     const fly = body.run;
+    const tuck = 0.34 * (1 - fly) * (1 - clamp01(o.rear ?? 0)); // at rest it lies close to the legs
     const swish = (1 - fly) * 0.22 * Math.sin(t * 1.1) * (0.4 + 0.6 * Math.max(0, Math.sin(t * 0.29)));
     this.docks.forEach((n, i) => {
       const k = (i + 1) / this.docks.length;
-      const lift = fly * (0.95 * (1 - 0.35 * k) + 0.14 * Math.sin(body.phase * 6.28 - i * 0.7)) + 0.25 * (o.rear ?? 0) + body.walk * 0.05 * Math.sin(body.phase * 12.5 - i);
+      const lift = fly * (0.95 * (1 - 0.35 * k) + 0.14 * Math.sin(body.phase * 6.28 - i * 0.7)) + 0.25 * (o.rear ?? 0) + body.walk * 0.05 * Math.sin(body.phase * 12.5 - i) - tuck;
       const base = i === 0 ? this.q.rump.clone().slerp(flat, 0.5) : flat.clone();
       this.place(n, base.multiply(about(Y, 0)).multiply(about(Z, swish * k * Math.sin(1.2 + i * 0.5) + body.roll * -0.8 * k)).multiply(about(X, lift * Math.min(1, 0.45 + k))));
     });

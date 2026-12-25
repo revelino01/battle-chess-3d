@@ -153,6 +153,81 @@ describe('AI engine', () => {
     expect(promoResult.move.promotion).toBe('q');
   });
 
+  it(
+    'chooses immediate queen promotion across fixed depths for White and Black',
+    () => {
+      const cases = [
+        {
+          fen: '4k3/P7/8/8/8/8/8/4K3 w - - 0 1',
+          expected: { from: 'a7', to: 'a8', promotion: 'q' },
+          depths: [1, 2, 3, 4],
+        },
+        {
+          fen: '4k3/8/8/8/8/8/p7/4K3 b - - 0 1',
+          expected: { from: 'a2', to: 'a1', promotion: 'q' },
+          depths: [1, 2, 3, 4],
+        },
+        {
+          fen: '6k1/P7/8/8/8/8/8/4K3 w - - 0 1',
+          expected: { from: 'a7', to: 'a8', promotion: 'q' },
+          depths: [2, 4],
+        },
+        {
+          fen: '4k3/8/8/8/8/8/p7/6K1 b - - 0 1',
+          expected: { from: 'a2', to: 'a1', promotion: 'q' },
+          depths: [2, 4],
+        },
+      ];
+
+      for (const { fen, expected, depths } of cases) {
+        for (const maxDepth of depths) {
+          const result = findBestMove(fen, {
+            level: 'hard',
+            maxDepth,
+            timeLimitMs: 10000,
+          });
+          assertLegalMove(fen, result.move);
+          expect(result.depth).toBe(maxDepth);
+          expect(result.move).toMatchObject(expected);
+        }
+      }
+    },
+    15000,
+  );
+
+  it('chooses immediate queen promotion under tiny time limits and on Easy', () => {
+    const cases = [
+      {
+        fen: '4k3/P7/8/8/8/8/8/4K3 w - - 0 1',
+        expected: { from: 'a7', to: 'a8', promotion: 'q' },
+      },
+      {
+        fen: '4k3/8/8/8/8/8/p7/4K3 b - - 0 1',
+        expected: { from: 'a2', to: 'a1', promotion: 'q' },
+      },
+    ];
+
+    const timeLimits = [0, 1, 2, 5, 15, 40, 100];
+    for (const { fen, expected } of cases) {
+      for (const level of ['medium', 'hard']) {
+        for (const timeLimitMs of timeLimits) {
+          const result = findBestMove(fen, { level, timeLimitMs });
+          assertLegalMove(fen, result.move);
+          expect(result.move).toMatchObject(expected);
+        }
+      }
+      for (const rngValue of [0, 0.99]) {
+        const result = findBestMove(fen, {
+          level: 'easy',
+          timeLimitMs: 500,
+          rng: () => rngValue,
+        });
+        assertLegalMove(fen, result.move);
+        expect(result.move).toMatchObject(expected);
+      }
+    }
+  });
+
   it('respects the hard time limit', () => {
     const complexFen =
       'r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P4/2PBPN2/PP1N1PPP/R1BQ1RK1 w - - 0 8';

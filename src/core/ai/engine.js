@@ -338,8 +338,8 @@ function recordKiller(killerTable, ply, key) {
 
 /**
  * Find the best move using iterative deepening negamax with alpha-beta pruning,
- * capture-first move ordering, quiescence search on captures/promotions,
- * material + piece-square evaluation, and a hard time limit.
+ * capture-first move ordering, quiescence search on captures (including
+ * capture-promotions), material + piece-square evaluation, and a hard time limit.
  */
 export function findBestMove(source, options = {}) {
   const levelName = options.level && LEVELS[options.level] ? options.level : 'medium';
@@ -444,7 +444,11 @@ export function findBestMove(source, options = {}) {
     if (qDepth >= MAX_Q_DEPTH) return standPat;
 
     const allMoves = preGeneratedMoves ?? chess.moves({ verbose: true });
-    const tacticalMoves = allMoves.filter((m) => m.captured || m.promotion);
+    // Search only captures (which already includes capture-promotions) in
+    // quiescence. Quiet promotions grant a free extra tempo at the horizon,
+    // allowing a delayed promotion after a positional king move to outscore
+    // promoting immediately at even depths.
+    const tacticalMoves = allMoves.filter((m) => m.captured);
     const ordered = orderMoves(tacticalMoves, null, null);
 
     for (let i = 0; i < ordered.length; i += 1) {

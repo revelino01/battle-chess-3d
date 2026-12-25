@@ -183,3 +183,20 @@ second, and up once if there is time to spare. High and Low are fixed. The choic
 - Core uses: `move`, `select`, `check`, `end`.
 - `sound` is optional for the director; it must work without one.
 - Sound files need a license that allows redistribution. Credits go in `public/sounds/CREDITS.md`.
+
+### Sounds for the bows and the greatswords
+Fights may also use these names. An unknown name is silent, so fights and sounds can be built apart.
+
+| Name | Moment | Length |
+|---|---|---|
+| `draw` | a longbow is drawn slowly to full tension | about 1 s |
+| `loose` | the string is released, one strong shot | short |
+| `bolt` | one quick crossbow shot; played several times in a row | very short |
+| `pierce` | an arrow or bolt lands | short |
+| `cleave` | a greatsword cuts the air, slow and heavy | about 0.5 s |
+| `quake` | the ground splits open | about 1.5 s |
+| `erupt` | lava bursts from the ground | about 1 s |
+| `freeze` | ice grows fast into a tall spike | about 0.8 s |
+| `shatter` | a large block of ice breaks | about 1 s |
+
+Music is separate from these: core plays it, and fights never touch it.

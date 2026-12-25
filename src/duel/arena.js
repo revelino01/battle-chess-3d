@@ -9,8 +9,13 @@ const FOG = 0x0b0d14;
 const HAZE = `vec3 haze(float x) { return mix(vec3(0.045, 0.10, 0.20), vec3(0.26, 0.062, 0.020), smoothstep(-0.45, 0.75, x)); }`;
 export const RADIUS = 3.9;
 
-/** Stone whose colour, cracks, frost and lava depend on where it is in the arena. */
-export function stone(texture, { scale, tint, board = false, rough = 0.86, glow = 1 }) {
+/**
+ * Stone whose colour, cracks, frost and lava depend on where it is in the arena. axis 'x': cold on
+ * the left and hot on the right; 'z': cold in front and hot at the far end. fog and mist: how soon
+ * the ground is lost in the haze. plain: a playing square, whose colour must stay easy to read.
+ */
+export function stone(texture, { scale, tint, board = false, rough = 0.86, glow = 1, axis = 'x', fog = 0.0042, mist = [4.2, 8.5], plain = false }) {
+  const hot = axis === 'x' ? 'vPlace.x' : '-vPlace.z';
   const material = new MeshStandardMaterial({ color: tint, roughness: rough, metalness: 0 });
   const uniforms = { uStone: { value: texture }, uTime: { value: 0 }, uGlow: { value: glow } };
   material.userData.uniforms = uniforms;
@@ -45,7 +50,7 @@ export function stone(texture, { scale, tint, board = false, rough = 0.86, glow 
         vec3 flatN = normalize(vFlat);
         gStone = stoneAt(vPlace, flatN, ${scale.toFixed(3)});
         gFine = stoneAt(vPlace + 3.7, flatN, ${(scale * 3.7).toFixed(3)});
-        float side = vPlace.x + (gStone.b - 0.5) * 2.4;
+        float side = ${hot} + (gStone.b - 0.5) * 2.4;
         gGroove = 0.0;
         float shade = 0.72 + gStone.b * 0.42 + (gFine.b - 0.5) * 0.35;
         vec3 body = mix(vec3(0.80, 0.88, 1.0), vec3(1.0, 0.86, 0.78), smoothstep(-2.0, 2.0, side));
@@ -63,12 +68,13 @@ export function stone(texture, { scale, tint, board = false, rough = 0.86, glow 
         gGroove = max(gGroove, smoothstep(0.482, 0.494, spoke) * step(3.32, ring) * step(ring, 3.60));
         ` : ''}
         float crack = 1.0 - smoothstep(0.02, 0.10, gStone.a);
-        shade *= 1.0 - 0.75 * max(gGroove, crack * ${board ? '0.45' : '0.8'});
+        shade *= 1.0 - 0.75 * max(gGroove, crack * ${plain ? '0.32' : board ? '0.45' : '0.8'});
         diffuseColor.rgb *= body * shade;
         float reachFire = smoothstep(0.6, 3.6, side);
         gFire = (crack * ${board ? 'smoothstep(1.6, 4.0, side)' : '1.0'} + gGroove * 0.30) * reachFire * smoothstep(0.35, 0.62, gStone.b * 0.6 + gFine.b * 0.4 + reachFire * 0.18);
         gFrost = smoothstep(-0.2, -3.2, side) * smoothstep(0.35, 1.0, flatN.y * 0.6 + gFine.b * 0.8);
         gFrost *= smoothstep(0.30, 0.65, gStone.b * 0.5 + gFine.b * 0.6);
+        ${plain ? 'gFrost *= 0.25; gFire *= 0.6;' : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.28, 0.38), gFrost * 0.7);
         gWet = smoothstep(0.62, 0.40, gStone.b);`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness;
@@ -84,16 +90,16 @@ export function stone(texture, { scale, tint, board = false, rough = 0.86, glow 
         totalEmissiveRadiance += (vec3(1.0, 0.20, 0.03) * gFire + vec3(1.0, 0.55, 0.15) * gFire * gFire * 0.8) * 1.7 * uGlow * pulse;`)
       .replace('#include <tonemapping_fragment>', `
         vec3 off = vPlace - cameraPosition;
-        float gone = 1.0 - exp(-dot(off, off) * 0.0042);
-        float mist = smoothstep(0.7, -0.6, vPlace.y) * smoothstep(4.2, 8.5, length(vPlace.xz));
+        float gone = 1.0 - exp(-dot(off, off) * ${fog.toFixed(5)});
+        float mist = smoothstep(0.7, -0.6, vPlace.y) * smoothstep(${mist[0].toFixed(1)}, ${mist[1].toFixed(1)}, length(vPlace.xz));
         mist *= 0.35 + 0.65 * texture2D(uStone, vPlace.xz * 0.035 + uTime * 0.004).b;
         gone = max(gone, mist * 0.85);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, haze(normalize(off).x) * 0.22, gone);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, haze(normalize(off)${axis === 'x' ? '.x' : '.z * -1.0'}) * 0.22, gone);
         #include <tonemapping_fragment>`)
       .replace('#include <fog_fragment>', '');
   };
   // The text above is the same for every kind of stone; the finished shader is not.
-  material.customProgramCacheKey = () => `duel-stone-${scale}-${board}`;
+  material.customProgramCacheKey = () => `duel-stone-${scale}-${board}-${axis}-${fog}-${mist}-${plain}`;
   return material;
 }
 

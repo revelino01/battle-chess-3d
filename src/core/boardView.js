@@ -5,62 +5,18 @@ import {
   FILES,
   HALF_BOARD,
   RANKS,
-  SQUARE_SIZE,
-  indicesToSquare,
-  isLightSquare,
   squareToWorld,
   worldToSquare,
 } from './coords.js';
+import { BORDER, Land } from './land.js';
+import { Picture } from './quality.js';
 import { createFallbackPiece, disposeFallbackPiece } from './pieces.js';
 
 const DRAG_THRESHOLD_PX = 6;
 const MAX_FRAME_DELTA = 0.05;
-const BORDER_WIDTH = 0.66;
-const OUTER_SIZE = BOARD_SIZE + BORDER_WIDTH * 2;
 
 function easeInOutCubic(t) {
   return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
-}
-
-function createWoodTexture(baseHex, grainHex, seed, size = 256) {
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, size, size);
-
-  let s = seed >>> 0;
-  const rand = () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 0xffffffff;
-  };
-
-  for (let i = 0; i < 42; i += 1) {
-    const y = rand() * size;
-    const thickness = 1 + rand() * 3.5;
-    const alpha = 0.04 + rand() * 0.09;
-    ctx.strokeStyle = grainHex;
-    ctx.globalAlpha = alpha;
-    ctx.lineWidth = thickness;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    const wave = (rand() - 0.5) * 14;
-    ctx.bezierCurveTo(size * 0.33, y + wave, size * 0.66, y - wave, size, y + (rand() - 0.5) * 6);
-    ctx.stroke();
-  }
-
-  for (let i = 0; i < 900; i += 1) {
-    ctx.globalAlpha = 0.02 + rand() * 0.03;
-    ctx.fillStyle = rand() > 0.5 ? '#ffffff' : '#000000';
-    ctx.fillRect(rand() * size, rand() * size, 1.5, 1.5);
-  }
-  ctx.globalAlpha = 1;
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
 }
 
 function createCoordinateStripTexture({ labels, horizontal, flipLabels, maxAnisotropy }) {
@@ -71,21 +27,8 @@ function createCoordinateStripTexture({ labels, horizontal, flipLabels, maxAniso
   canvas.height = horizontal ? shortPx : longPx;
 
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#33241a';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  // Subtle wood tone streaks along the border strip
-  ctx.fillStyle = 'rgba(255, 224, 185, 0.035)';
-  for (let i = 0; i < 18; i += 1) {
-    if (horizontal) {
-      ctx.fillRect(0, (i / 18) * canvas.height, canvas.width, 2);
-    } else {
-      ctx.fillRect((i / 18) * canvas.width, 0, 2, canvas.height);
-    }
-  }
-
-  ctx.fillStyle = '#dfcca7';
-  ctx.font = '600 44px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillStyle = '#f3e6c8';
+  ctx.font = '700 54px system-ui, -apple-system, "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -105,25 +48,6 @@ function createCoordinateStripTexture({ labels, horizontal, flipLabels, maxAniso
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = Math.min(maxAnisotropy || 1, 8);
-  return texture;
-}
-
-function createTableTexture() {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-
-  const grad = ctx.createRadialGradient(size / 2, size / 2, size * 0.08, size / 2, size / 2, size * 0.5);
-  grad.addColorStop(0, '#272c36');
-  grad.addColorStop(0.55, '#1b2029');
-  grad.addColorStop(1, '#12161d');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
 
@@ -154,22 +78,20 @@ function getDefaultCameraPosition(flipped, aspect) {
   return new THREE.Vector3(0, 10.6 * zoomScale, 7.0 * zoomScale * zSign);
 }
 
-export function createBoardView({ canvas, onSquareClick }) {
+export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x141820);
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.12;
 
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 140);
   camera.position.copy(getDefaultCameraPosition(false, 1));
 
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -189,129 +111,16 @@ export function createBoardView({ canvas, onSquareClick }) {
     return item;
   };
 
-  // Lighting
-  const hemiLight = new THREE.HemisphereLight(0xfff6e7, 0x3b4456, 0.78);
-  scene.add(hemiLight);
+  const land = new Land(scene, renderer);
 
-  const keyLight = new THREE.DirectionalLight(0xfff1d8, 2.25);
-  keyLight.position.set(6.5, 11.5, 7.5);
-  keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(2048, 2048);
-  keyLight.shadow.camera.near = 2;
-  keyLight.shadow.camera.far = 30;
-  keyLight.shadow.camera.left = -6.2;
-  keyLight.shadow.camera.right = 6.2;
-  keyLight.shadow.camera.top = 6.2;
-  keyLight.shadow.camera.bottom = -6.2;
-  keyLight.shadow.bias = -0.0004;
-  keyLight.shadow.normalBias = 0.025;
-  scene.add(keyLight);
-
-  const rimLight = new THREE.DirectionalLight(0xc2d8ff, 0.72);
-  rimLight.position.set(-7.5, 6.2, -6.5);
-  scene.add(rimLight);
-
-  // Subtle matte tabletop surface under the board plinth
-  const tableTex = track(createTableTexture());
-  const tableGeo = track(new THREE.CircleGeometry(19, 64));
-  tableGeo.rotateX(-Math.PI / 2);
-  const tableMat = track(
-    new THREE.MeshStandardMaterial({
-      map: tableTex,
-      roughness: 0.94,
-      metalness: 0.02,
-    }),
-  );
-  const tableMesh = new THREE.Mesh(tableGeo, tableMat);
-  tableMesh.position.y = -0.34;
-  tableMesh.receiveShadow = true;
-  scene.add(tableMesh);
-
-  // Board group (surface flush at y = 0)
   const boardGroup = new THREE.Group();
   boardGroup.name = 'board';
   scene.add(boardGroup);
 
-  const lightWoodTex = track(createWoodTexture('#e8d4b0', '#b89464', 101));
-  const darkWoodTex = track(createWoodTexture('#724e35', '#3d2515', 202));
-  const frameWoodTex = track(createWoodTexture('#37261c', '#1c120d', 303));
-
-  const lightSquareMat = track(
-    new THREE.MeshStandardMaterial({
-      map: lightWoodTex,
-      roughness: 0.56,
-      metalness: 0.03,
-    }),
-  );
-  const darkSquareMat = track(
-    new THREE.MeshStandardMaterial({
-      map: darkWoodTex,
-      roughness: 0.52,
-      metalness: 0.04,
-    }),
-  );
-  const frameMat = track(
-    new THREE.MeshStandardMaterial({
-      map: frameWoodTex,
-      roughness: 0.48,
-      metalness: 0.06,
-    }),
-  );
-  const brassMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0xc29e5f,
-      roughness: 0.34,
-      metalness: 0.72,
-    }),
-  );
-
-  const tileGeo = track(new THREE.BoxGeometry(SQUARE_SIZE, 0.16, SQUARE_SIZE));
-  for (let rank = 0; rank < BOARD_SIZE; rank += 1) {
-    for (let file = 0; file < BOARD_SIZE; file += 1) {
-      const square = indicesToSquare(file, rank);
-      const pos = squareToWorld(square);
-      const tile = new THREE.Mesh(tileGeo, isLightSquare(square) ? lightSquareMat : darkSquareMat);
-      tile.position.set(pos.x, -0.08, pos.z);
-      tile.receiveShadow = true;
-      boardGroup.add(tile);
-    }
-  }
-
-  // Outer border frame (top slightly recessed at y = -0.015 so y = 0 remains pure playing surface)
-  const frameGeo = track(new THREE.BoxGeometry(OUTER_SIZE, 0.21, OUTER_SIZE));
-  const frameMesh = new THREE.Mesh(frameGeo, frameMat);
-  frameMesh.position.y = -0.12;
-  frameMesh.receiveShadow = true;
-  frameMesh.castShadow = true;
-  boardGroup.add(frameMesh);
-
-  // Lower plinth for grounded silhouette from low orbit angles
-  const plinthGeo = track(new THREE.BoxGeometry(OUTER_SIZE + 0.18, 0.13, OUTER_SIZE + 0.18));
-  const plinthMat = track(
-    new THREE.MeshStandardMaterial({
-      color: 0x201814,
-      roughness: 0.65,
-      metalness: 0.08,
-    }),
-  );
-  const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat);
-  plinthMesh.position.y = -0.275;
-  plinthMesh.receiveShadow = true;
-  plinthMesh.castShadow = true;
-  boardGroup.add(plinthMesh);
-
-  // Brass inlay trim around the 8x8 playing field
-  const inlayOuter = HALF_BOARD + 0.036;
-  const inlayGeo = track(createSquareFrameGeometry(inlayOuter, HALF_BOARD + 0.004));
-  const inlayMesh = new THREE.Mesh(inlayGeo, brassMat);
-  inlayMesh.position.y = -0.004;
-  inlayMesh.receiveShadow = true;
-  boardGroup.add(inlayMesh);
-
   // Coordinate strips on all 4 borders
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
-  const stripY = -0.012;
-  const stripOffset = HALF_BOARD + BORDER_WIDTH / 2;
+  const stripY = -0.010;
+  const stripOffset = HALF_BOARD + BORDER / 2;
 
   const southTex = track(
     createCoordinateStripTexture({
@@ -346,22 +155,22 @@ export function createBoardView({ canvas, onSquareClick }) {
     }),
   );
 
-  const horizStripGeo = track(new THREE.PlaneGeometry(BOARD_SIZE, BORDER_WIDTH - 0.08));
+  const horizStripGeo = track(new THREE.PlaneGeometry(BOARD_SIZE, BORDER - 0.08));
   horizStripGeo.rotateX(-Math.PI / 2);
-  const vertStripGeo = track(new THREE.PlaneGeometry(BORDER_WIDTH - 0.08, BOARD_SIZE));
+  const vertStripGeo = track(new THREE.PlaneGeometry(BORDER - 0.08, BOARD_SIZE));
   vertStripGeo.rotateX(-Math.PI / 2);
 
   const addStrip = (geo, tex, x, z) => {
     const mat = track(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshBasicMaterial({
         map: tex,
-        roughness: 0.56,
-        metalness: 0.04,
+        transparent: true,
+        opacity: 0.86,
+        depthWrite: false,
       }),
     );
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, stripY, z);
-    mesh.receiveShadow = true;
     boardGroup.add(mesh);
   };
 
@@ -382,6 +191,17 @@ export function createBoardView({ canvas, onSquareClick }) {
   highlightGroup.name = 'highlights';
   scene.add(highlightGroup);
 
+  // A marker is also faintly visible through whatever stands in front of it.
+  const alsoThrough = (mesh, strength = 0.42) => {
+    const material = mesh.material.userData.through ??= track(mesh.material.clone());
+    material.userData = {};
+    material.depthFunc = THREE.GreaterDepth;
+    material.opacity = mesh.material.opacity * strength;
+    const ghost = new THREE.Mesh(mesh.geometry, material);
+    ghost.renderOrder = 3;
+    mesh.add(ghost);
+  };
+
   const makeFillMesh = (hex, opacity) => {
     const geo = track(new THREE.PlaneGeometry(0.98, 0.98));
     geo.rotateX(-Math.PI / 2);
@@ -399,10 +219,10 @@ export function createBoardView({ canvas, onSquareClick }) {
     return mesh;
   };
 
-  const lastFromMesh = makeFillMesh(0xe6b450, 0.28);
-  const lastToMesh = makeFillMesh(0xe6b450, 0.36);
+  const lastFromMesh = makeFillMesh(0xffc14a, 0.34);
+  const lastToMesh = makeFillMesh(0xffc14a, 0.46);
 
-  const selectedFill = makeFillMesh(0x52c4b0, 0.26);
+  const selectedFill = makeFillMesh(0x3fe0c0, 0.34);
   const selectedFrameGeo = track(createSquareFrameGeometry(0.49, 0.415));
   const selectedFrameMat = track(
     new THREE.MeshBasicMaterial({
@@ -415,12 +235,13 @@ export function createBoardView({ canvas, onSquareClick }) {
   const selectedFrame = new THREE.Mesh(selectedFrameGeo, selectedFrameMat);
   selectedFrame.visible = false;
   highlightGroup.add(selectedFrame);
+  alsoThrough(selectedFrame);
 
   const checkRingGeo = track(new THREE.RingGeometry(0.26, 0.48, 32));
   checkRingGeo.rotateX(-Math.PI / 2);
   const checkRingMat = track(
     new THREE.MeshBasicMaterial({
-      color: 0xe64545,
+      color: 0xff3b3b,
       transparent: true,
       opacity: 0.78,
       depthWrite: false,
@@ -429,14 +250,15 @@ export function createBoardView({ canvas, onSquareClick }) {
   const checkRing = new THREE.Mesh(checkRingGeo, checkRingMat);
   checkRing.visible = false;
   highlightGroup.add(checkRing);
+  alsoThrough(checkRing, 0.6);
 
-  const legalDotGeo = track(new THREE.CircleGeometry(0.145, 24));
+  const legalDotGeo = track(new THREE.CircleGeometry(0.155, 24));
   legalDotGeo.rotateX(-Math.PI / 2);
   const legalDotMat = track(
     new THREE.MeshBasicMaterial({
-      color: 0x52c4b0,
+      color: 0x4ff0d0,
       transparent: true,
-      opacity: 0.8,
+      opacity: 0.92,
       depthWrite: false,
     }),
   );
@@ -444,7 +266,7 @@ export function createBoardView({ canvas, onSquareClick }) {
   legalCaptureGeo.rotateX(-Math.PI / 2);
   const legalCaptureMat = track(
     new THREE.MeshBasicMaterial({
-      color: 0xf06553,
+      color: 0xff5a46,
       transparent: true,
       opacity: 0.88,
       depthWrite: false,
@@ -456,12 +278,14 @@ export function createBoardView({ canvas, onSquareClick }) {
     const m = new THREE.Mesh(legalDotGeo, legalDotMat);
     m.visible = false;
     highlightGroup.add(m);
+    alsoThrough(m);
     return m;
   });
   const captureRingPool = Array.from({ length: 16 }, () => {
     const m = new THREE.Mesh(legalCaptureGeo, legalCaptureMat);
     m.visible = false;
     highlightGroup.add(m);
+    alsoThrough(m, 0.6);
     return m;
   });
 
@@ -661,6 +485,24 @@ export function createBoardView({ canvas, onSquareClick }) {
     });
   }
 
+  /** Let the director show the move in the style of the piece. False when it cannot. */
+  async function directMove(move, object) {
+    if (!director?.playMove) return false;
+    const pieces = [{ type: move.piece, color: move.color, object, from: move.from, to: move.to }];
+    if (move.castle) {
+      const { rookFrom, rookTo } = move.castle;
+      const rook = piecesBySquare.get(rookFrom);
+      if (rook) pieces.push({ type: 'r', color: move.color, object: rook, from: rookFrom, to: rookTo });
+    }
+    try {
+      await director.playMove({ pieces, promotion: move.promotion });
+      return true;
+    } catch (err) {
+      console.error('Fight director playMove failed:', err);
+      return false;
+    }
+  }
+
   async function animateNonCaptureMove(move, { fastMode = false } = {}) {
     const pieceObj = piecesBySquare.get(move.from);
     if (!pieceObj) return;
@@ -670,8 +512,18 @@ export function createBoardView({ canvas, onSquareClick }) {
     piecesBySquare.set(move.to, pieceObj);
     objectToSquare.set(pieceObj, move.to);
 
+    const directed = await directMove(move, pieceObj);
     const tasks = [];
-    if (move.castle) {
+    if (directed) {
+      if (move.castle) {
+        const rookObj = piecesBySquare.get(move.castle.rookFrom);
+        if (rookObj) {
+          piecesBySquare.delete(move.castle.rookFrom);
+          piecesBySquare.set(move.castle.rookTo, rookObj);
+          objectToSquare.set(rookObj, move.castle.rookTo);
+        }
+      }
+    } else if (move.castle) {
       const rookObj = piecesBySquare.get(move.castle.rookFrom);
       tasks.push(
         animatePieceTween({
@@ -902,6 +754,23 @@ export function createBoardView({ canvas, onSquareClick }) {
 
   // Responsive resizing
   let sizedOnce = false;
+  let onLevel = null;
+  const picture = new Picture({
+    renderer,
+    scene,
+    camera,
+    setting: graphics,
+    device: {
+      cores: navigator.hardwareConcurrency,
+      memory: navigator.deviceMemory,
+      touch: window.matchMedia?.('(pointer: coarse)').matches,
+    },
+    onLevel(level) {
+      land.setLevel(level);
+      onLevel?.(level);
+    },
+  });
+
   function resize() {
     const parent = canvas.parentElement;
     const width = parent ? parent.clientWidth : canvas.clientWidth;
@@ -911,7 +780,8 @@ export function createBoardView({ canvas, onSquareClick }) {
     const prevAspect = camera.aspect;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    renderer.setSize(width, height, false);
+    picture.resize(width, height);
+    director?.resize?.(picture.pixelHeight);
 
     // On initial mount or significant portrait/landscape flip, keep whole board comfortably framed.
     if (!sizedOnce || (prevAspect < 1) !== (camera.aspect < 1)) {
@@ -937,7 +807,8 @@ export function createBoardView({ canvas, onSquareClick }) {
   function tick(now) {
     if (disposed) return;
     rafId = requestAnimationFrame(tick);
-    const dt = Math.min(Math.max((now - lastTime) / 1000, 0), MAX_FRAME_DELTA);
+    const real = Math.max((now - lastTime) / 1000, 0);
+    const dt = Math.min(real, MAX_FRAME_DELTA);
     lastTime = now;
 
     // Advance piece move tweens
@@ -993,13 +864,20 @@ export function createBoardView({ canvas, onSquareClick }) {
       controls.update();
     }
 
-    renderer.render(scene, camera);
+    land.update(now / 1000, camera);
+    picture.excuse(Boolean(director?.unpacking), real);
+    picture.draw(real);
   }
 
   rafId = requestAnimationFrame(tick);
 
   function setDirector(nextDirector) {
     director = nextDirector;
+    onLevel = (level) => {
+      director.setQuality?.(level);
+      director.resize?.(picture.pixelHeight);
+    };
+    onLevel(picture.level);
   }
 
   function setOnFrame(cb) {
@@ -1018,6 +896,9 @@ export function createBoardView({ canvas, onSquareClick }) {
     controls.removeEventListener('start', onControlsStart);
     controls.dispose();
     clearPieces();
+    director?.dispose?.();
+    picture.dispose();
+    land.dispose();
     for (const item of disposables) {
       item.dispose?.();
     }
@@ -1041,6 +922,9 @@ export function createBoardView({ canvas, onSquareClick }) {
     beginCapture,
     finalizeCapture,
     setInputLocked,
+    setGraphics: (setting) => picture.choose(setting),
+    forgive: () => picture.forgive(),
+    graphicsLevel: () => picture.level.name,
     resize,
     dispose,
   };

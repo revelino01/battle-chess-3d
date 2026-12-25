@@ -1,4 +1,5 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import { failed } from '../models/notice.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSound } from '../core/sound.js';
 import { Arena, surroundings } from '../duel/arena.js';
@@ -95,7 +96,7 @@ class Page {
       models = await Promise.all(cast.map(([a, r]) => this.model(a, r, light)));
     } catch (error) {
       console.error(error);
-      if (wish === this.wish) $('status').textContent = 'A piece could not be loaded. Check the connection and choose it again.';
+      if (wish === this.wish) failed($('status'), 'A piece could not be loaded. Check the connection, then reload or choose it again.');
       return;
     }
     if (wish !== this.wish) return; // something else was chosen meanwhile

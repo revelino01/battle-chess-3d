@@ -8,7 +8,8 @@
       * { box-sizing: border-box; }
       html, body { margin: 0; height: 100%; background: #05060a; color: #e9ecf4; font: 14px/1.3 system-ui, sans-serif; overflow: hidden; }
       #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-      #status { position: fixed; inset: 0 0 30%; display: grid; place-items: center; margin: 0; padding: 24px; text-align: center; font-size: 16px; pointer-events: none; text-shadow: 0 1px 6px #000; }
+      #status { position: fixed; inset: 0 0 30%; display: grid; place-items: center; place-content: center; gap: 12px; margin: 0; padding: 24px; text-align: center; font-size: 16px; pointer-events: none; text-shadow: 0 1px 6px #000; }
+      .reload { padding: 8px 18px; margin-left: 6px; border: 1px solid #6f7685; border-radius: 6px; background: #22262f; color: inherit; font: inherit; cursor: pointer; pointer-events: auto; }
       #status[hidden], label[hidden] { display: none; }
       #panel {
         position: fixed; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%);

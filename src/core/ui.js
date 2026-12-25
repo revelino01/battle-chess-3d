@@ -1,5 +1,9 @@
+import { failed } from '../models/notice.js';
+
 const WHITE_GLYPHS = { q: '♕', r: '♖', b: '♗', n: '♘' };
 const BLACK_GLYPHS = { q: '♛', r: '♜', b: '♝', n: '♞' };
+
+const GRAPHICS_LABELS = { auto: 'Auto', high: 'High', low: 'Low' };
 
 const LEVEL_LABELS = {
   easy: 'Easy',
@@ -8,7 +12,7 @@ const LEVEL_LABELS = {
 };
 
 function colorLabel(color) {
-  return color === 'w' ? 'White' : 'Black';
+  return color === 'w' ? 'White (Ice)' : 'Black (Volcano)';
 }
 
 function formatStatus(status, options = {}) {
@@ -114,9 +118,12 @@ export function createUI({
   onSkipFight,
   onToggleFastMode,
   onToggleSound,
+  onChangeGraphics,
   onRetryAI,
 }) {
   const loadingBanner = document.getElementById('loading-banner');
+  const loadingText = document.getElementById('loading-text');
+  const loadingFill = document.getElementById('loading-fill');
   const modeSubtitle = document.getElementById('mode-subtitle');
   const statusCard = document.querySelector('.status-card');
   const turnDot = document.getElementById('turn-dot');
@@ -134,6 +141,7 @@ export function createUI({
   const btnRetry = document.getElementById('btn-retry');
   const btnFast = document.getElementById('btn-fast');
   const btnSound = document.getElementById('btn-sound');
+  const btnGraphics = document.getElementById('btn-graphics');
 
   const moveCount = document.getElementById('move-count');
   const moveList = document.getElementById('move-list');
@@ -159,6 +167,7 @@ export function createUI({
   btnRetry.addEventListener('click', onRetryAI);
   btnFast.addEventListener('click', onToggleFastMode);
   btnSound?.addEventListener('click', onToggleSound);
+  btnGraphics?.addEventListener('click', onChangeGraphics);
 
   let pendingPromoResolve = null;
   let pendingNewGameResolve = null;
@@ -325,8 +334,18 @@ export function createUI({
     closePromotion(null);
   }
 
-  function setLoading(visible) {
+  /** progress: 0..1, or null to leave the bar as it is. */
+  function setLoading(visible, progress = null) {
     loadingBanner.hidden = !visible;
+    if (progress !== null) {
+      loadingFill.style.transform = `scaleX(${progress})`;
+      loadingText.textContent = `Loading the armies… ${Math.round(progress * 100)}%`;
+    }
+  }
+
+  /** Something could not be loaded; the game goes on, and a button loads the page again. */
+  function showLoadError(text) {
+    failed(loadingBanner, text);
   }
 
   function updateStatus(status, options = {}) {
@@ -416,6 +435,7 @@ export function createUI({
     canUndo,
     fastMode,
     soundMuted = false,
+    graphics = 'auto',
     loading,
     aiError = null,
   }) {
@@ -427,10 +447,12 @@ export function createUI({
     btnRetry.disabled = animating || loading;
     btnFast.setAttribute('aria-pressed', String(Boolean(fastMode)));
     btnSound?.setAttribute('aria-pressed', String(!soundMuted));
+    if (btnGraphics) btnGraphics.textContent = `Graphics: ${GRAPHICS_LABELS[graphics]}`;
   }
 
   return {
     setLoading,
+    showLoadError,
     updateStatus,
     updateMoveList,
     updateControls,

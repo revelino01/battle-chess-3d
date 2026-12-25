@@ -1,6 +1,9 @@
 export const GAME_CHOICE_STORAGE_KEY = 'battle-chess-3d.gameChoice';
 export const SOUND_MUTED_STORAGE_KEY = 'battle-chess-3d.soundMuted';
 
+export const GRAPHICS_STORAGE_KEY = 'battle-chess-3d.graphics';
+export const GRAPHICS_CHOICES = Object.freeze(['auto', 'high', 'low']);
+
 const VALID_MODES = new Set(['two-player', 'computer']);
 const VALID_LEVELS = new Set(['easy', 'medium', 'hard']);
 const VALID_SIDES = new Set(['w', 'b', 'random']);
@@ -73,4 +76,29 @@ export function saveSoundMuted(muted, storage = getDefaultStorage()) {
   } catch {
     return false;
   }
+}
+
+export function loadGraphics(storage = getDefaultStorage()) {
+  if (!storage) return 'auto';
+  try {
+    const raw = storage.getItem(GRAPHICS_STORAGE_KEY);
+    return GRAPHICS_CHOICES.includes(raw) ? raw : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+export function saveGraphics(choice, storage = getDefaultStorage()) {
+  if (!storage || !GRAPHICS_CHOICES.includes(choice)) return false;
+  try {
+    storage.setItem(GRAPHICS_STORAGE_KEY, choice);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The choice that a press on the Graphics button leads to. */
+export function nextGraphics(choice) {
+  return GRAPHICS_CHOICES[(GRAPHICS_CHOICES.indexOf(choice) + 1) % GRAPHICS_CHOICES.length];
 }

@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three';
+import { loadModel } from '../models/fetch.js';
+import { failed } from '../models/notice.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createSound } from '../core/sound.js';
 import { Arena, surroundings } from './arena.js';
 import { CONTACTS, END, FINAL, FOOTFALLS, KNEES, LANDS, SLOW, SWINGS } from './choreography.js';
@@ -41,10 +42,9 @@ class Page {
   }
 
   async load() {
-    const loader = new GLTFLoader();
     const base = `${import.meta.env.BASE_URL}assets/duel/`;
-    const [ice, volcano] = await Promise.all(['ice', 'volcano'].map((army) => loader.loadAsync(`${base}${army}.glb`)));
-    this.pawns = { ice: new Pawn('ice', ice.scene), volcano: new Pawn('volcano', volcano.scene) };
+    const [ice, volcano] = await Promise.all(['ice', 'volcano'].map((army) => loadModel(`${base}${army}.glb`)));
+    this.pawns = { ice: new Pawn('ice', ice), volcano: new Pawn('volcano', volcano) };
     for (const pawn of Object.values(this.pawns)) {
       dress(pawn, Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), surroundings(this.renderer, pawn.army === 'volcano'));
       this.scene.add(pawn.group);
@@ -220,7 +220,7 @@ async function start() {
     await page.load();
   } catch (error) {
     console.error(error);
-    status.textContent = 'The fighters could not be loaded. Please reload the page.';
+    failed(status, 'The fighters could not be loaded.');
     return;
   }
   status.hidden = true;

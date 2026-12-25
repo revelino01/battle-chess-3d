@@ -1,6 +1,7 @@
 import { ACESFilmicToneMapping, Color, HalfFloatType, PCFShadowMap, PerspectiveCamera, SRGBColorSpace, Scene, Vector2, Vector3, WebGLRenderTarget, WebGLRenderer } from 'three';
+import { loadModel } from '../models/fetch.js';
+import { failed } from '../models/notice.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -44,7 +45,6 @@ class Page {
     this.field = new Field(this.scene, this.renderer, this.level);
     this.effects = new Effects(this.scene, this.level);
     this.sound = createSound();
-    this.loader = new GLTFLoader();
     this.loaded = new Map();
     this.choice = { piece: 'rook', army: 'ice', target: 'volcano', distance: 3, light: false };
     this.act = 'idle';
@@ -66,7 +66,7 @@ class Page {
 
   model(path) {
     if (!this.loaded.has(path)) {
-      const wait = this.loader.loadAsync(`${import.meta.env.BASE_URL}assets/${path}.glb`).then((gltf) => gltf.scene);
+      const wait = loadModel(`${import.meta.env.BASE_URL}assets/${path}.glb`);
       wait.catch(() => this.loaded.delete(path));
       this.loaded.set(path, wait);
     }
@@ -140,7 +140,7 @@ class Page {
       this.start(this.act);
     } catch (error) {
       console.error(error);
-      $('status').textContent = 'This piece could not be loaded. Please try again.';
+      failed($('status'), 'This piece could not be loaded.');
     }
   }
 

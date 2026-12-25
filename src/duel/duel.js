@@ -19,9 +19,9 @@ export class Duel {
     this.fallen = this.pawns[army === 'ice' ? 'volcano' : 'ice'];
   }
 
-  /** World space to a fighter's own space, for directions. */
+  /** World space to a fighter's own space, for directions and distances. */
   #inner(pawn, vector) {
-    return vector.applyQuaternion(pawn.group.quaternion.clone().invert());
+    return vector.applyQuaternion(pawn.group.quaternion.clone().invert()).divideScalar(pawn.group.scale.x);
   }
 
   /** How strongly, and how, the attacker's weapon is drawn to its target. */

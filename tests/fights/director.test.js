@@ -1,237 +1,326 @@
-import { readFileSync } from 'node:fs';
-import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFightDirector } from '../../src/fights/index.js';
+import { Box3, Vector3 } from 'three';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { squareToWorld } from '../../src/core/coords.js';
+import { homeYaw, makeFighter } from '../../src/fights/fighters.js';
+import { sceneFor } from '../../src/fights/scenes.js';
+import { OTHER, board, parse, read } from './load.js';
 
-const at = (square) => new THREE.Vector3(square.charCodeAt(0) - 100.5, 0, 4.5 - Number(square[1]));
 const TYPES = ['p', 'n', 'b', 'r', 'q', 'k'];
+const COLORS = ['w', 'b'];
+const all = COLORS.flatMap((c) => TYPES.map((t) => [c, t]));
+const place = (square) => { const { x, z } = squareToWorld(square); return new Vector3(x, 0, z); };
+const clocks = { attacker: () => 0, victim: () => 0 };
 
-let scene;
-let camera;
-let director;
-
-/** Serve the real army.glb, which holds no images and so parses without a browser. */
-function useRealArmy() {
-  const bytes = readFileSync('public/assets/army.glb');
-  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(() => new GLTFLoader().parseAsync(buffer, ''));
-}
-
-function piece(type, color, square, plain = false) {
-  const object = plain ? new THREE.Mesh(new THREE.BoxGeometry()) : director.createPiece(type, color);
-  object.position.copy(at(square));
-  scene.add(object);
-  return { type, color, square, object };
-}
-
-function capture(attacker, victim, extra = {}) {
-  return { attacker, victim, to: victim.square, isEnPassant: false, promotion: null, ...extra };
-}
-
-/** Runs the clock until the capture settles and returns the seconds it took. */
-async function run(ctx, { step = 1 / 60, each = () => {}, limit = 12 } = {}) {
-  let settled = false;
-  let failure;
-  director.playCapture(ctx).then(() => { settled = true; }, (error) => { settled = true; failure = error; });
-  let time = 0;
-  while (!settled && time < limit) {
-    director.update(step);
-    time += step;
-    each(time);
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  }
-  if (failure) throw failure;
-  expect(settled).toBe(true);
-  return time;
-}
-
-const pose = (object) => [
-  ...object.position.toArray(), ...object.quaternion.toArray(), ...object.scale.toArray(), object.visible,
-];
-
-beforeEach(async () => {
-  useRealArmy();
-  scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(45, 1.5, 0.1, 100);
-  camera.position.set(1, 8, 9);
-  camera.lookAt(0, 0, 0);
-  director = createFightDirector({ scene, camera, renderer: null });
-  await director.load();
-});
-
+let world;
+beforeAll(async () => { world = await board(); });
 afterEach(() => vi.restoreAllMocks());
 
-describe('pieces', () => {
-  it('makes all twelve, each with its own skeleton and within the size limit', () => {
-    const skeletons = new Set();
-    for (const color of ['w', 'b']) {
-      for (const type of TYPES) {
-        const object = director.createPiece(type, color);
-        object.updateMatrixWorld(true);
-        object.traverse((node) => node.isSkinnedMesh && skeletons.add(node.skeleton));
-        const box = new THREE.Box3().setFromObject(object, true);
-        expect(box.max.y).toBeLessThanOrEqual(1.6);
-        expect(Math.abs(box.min.y)).toBeLessThan(0.03);
-        const size = box.getSize(new THREE.Vector3());
-        expect(size.x).toBeLessThanOrEqual(0.8);
-        expect(size.z).toBeLessThanOrEqual(0.8);
-      }
+/** The visible shape, bone for bone. */
+const outline = (group) => {
+  group.updateMatrixWorld(true);
+  const box = new Box3();
+  group.traverse((mesh) => {
+    if (!mesh.isSkinnedMesh) return;
+    mesh.skeleton.update();
+    const v = new Vector3();
+    const { count } = mesh.geometry.attributes.position;
+    for (let i = 0; i < count; i += 3) box.expandByPoint(mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld));
+  });
+  return box;
+};
+
+describe('pieces on the board', () => {
+  it.each(all)('%s%s stays inside its square, on the floor, and is as tall as promised', (color, type) => {
+    const { store } = world;
+    const fighter = makeFighter(type, color, store.light.get(color + type));
+    let [wide, tall, low] = [0, 0, 1];
+    for (let t = 0; t < 12; t += 1.7) {
+      fighter.put(0, 0, homeYaw(color));
+      fighter.idle(t);
+      fighter.write(1 / 30);
+      const { min, max } = outline(fighter.group);
+      wide = Math.max(wide, -min.x, max.x, -min.z, max.z);
+      tall = Math.max(tall, max.y);
+      low = Math.min(low, min.y);
     }
-    expect(skeletons.size).toBe(12);
+    expect(wide).toBeLessThan(0.52);
+    expect(tall).toBeLessThan(2.0);
+    expect(tall).toBeGreaterThan(0.9);
+    expect(low).toBeGreaterThan(-0.05);
+    expect(low).toBeLessThan(0.03);
   });
 
-  it('faces white towards -z and black towards +z', () => {
-    for (const [color, sign] of [['w', -1], ['b', 1]]) {
-      const object = director.createPiece('p', color);
-      object.updateMatrixWorld(true);
-      const forward = new THREE.Vector3(0, 0, 1).transformDirection(object.getObjectByName('Rig').matrixWorld);
-      expect(forward.z).toBeCloseTo(sign);
-    }
+  it('look at the enemy', () => {
+    const ahead = (color) => new Vector3(0, 0, 1).applyQuaternion(world.director.createPiece('p', color).quaternion);
+    expect(ahead('w').z).toBeCloseTo(-1);
+    expect(ahead('b').z).toBeCloseTo(1);
   });
 
-  it('returns null for an unknown type, and when the models cannot be loaded', async () => {
-    expect(director.createPiece('x', 'w')).toBeNull();
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    GLTFLoader.prototype.loadAsync.mockRejectedValue(new Error('offline'));
-    const bare = createFightDirector({ scene, camera, renderer: null });
-    expect(bare.createPiece('p', 'w')).toBeNull();
-    await bare.load();
-    expect(bare.createPiece('p', 'w')).toBeNull();
+  it('are null for a type that does not exist', () => {
+    expect(world.director.createPiece('x', 'w')).toBeNull();
+  });
+});
+
+describe('ordinary moves', () => {
+  const moves = [['p', 'e2', 'e4'], ['p', 'e2', 'e3'], ['n', 'g1', 'f3'], ['b', 'f1', 'a6'], ['r', 'a1', 'a8'], ['r', 'a1', 'b1'], ['q', 'd1', 'd8'], ['k', 'e1', 'f2']];
+  it.each(moves)('%s goes from %s to %s in good time, and lands where core puts it', async (type, from, to) => {
+    const { director, put, run, scene, calm } = world;
+    for (const [fast, least, most] of [[false, 0.55, 1.4], [true, 0.3, 0.6]]) {
+      director.setFastMode(fast);
+      const piece = put(type, 'w', from);
+      const { t } = await run(director.playMove({ pieces: [{ type, color: 'w', object: piece.object, from, to }] }));
+      expect(t).toBeGreaterThan(least);
+      expect(t).toBeLessThan(most);
+      const at = place(to);
+      const stand = scene.children.find((c) => c.isGroup && c !== piece.object && c.visible && c.position.distanceTo(at) < 0.02);
+      expect(stand).toBeTruthy();
+      piece.object.position.copy(at);
+      await calm();
+      expect(piece.object.children[0].visible).toBe(true);
+      scene.remove(piece.object);
+    }
+    director.setFastMode(false);
+  });
+
+  it('castling moves both', async () => {
+    const { director, put, run, scene, calm } = world;
+    const [king, rook] = [put('k', 'w', 'e1'), put('r', 'w', 'h1')];
+    const { t, done } = await run(director.playMove({ pieces: [{ ...king, from: 'e1', to: 'g1' }, { ...rook, from: 'h1', to: 'f1' }] }));
+    expect(done).toBe(true);
+    expect(t).toBeLessThan(1.6);
+    for (const square of ['g1', 'f1']) expect(scene.children.some((c) => c.isGroup && c.visible && c.position.distanceTo(place(square)) < 0.02)).toBe(true);
+    await calm();
+    scene.remove(king.object, rook.object);
+  });
+
+  it('a move can be cut short', async () => {
+    const { director, put, run, scene } = world;
+    const piece = put('n', 'b', 'b8');
+    const move = director.playMove({ pieces: [{ ...piece, from: 'b8', to: 'c6' }] });
+    await run(move, { until: 0.3 });
+    director.skip();
+    await move;
+    expect(director.busy).toBe(false);
+    scene.remove(piece.object);
   });
 });
 
 describe('captures', () => {
-  it('plays the pawn duel in 4 to 6 seconds and about 1.5 in fast mode', async () => {
-    const normal = await run(capture(piece('p', 'w', 'e4'), piece('p', 'b', 'd5')));
-    expect(normal).toBeGreaterThan(4);
-    expect(normal).toBeLessThan(6);
+  const queenly = ['a1', 'a4', 'a7', 'd1', 'd7', 'g1', 'g4', 'g7', 'h8', 'd5', 'e4', 'c3'];
+  it('work in every direction and at every distance', async () => {
+    const { director, put, run, take, scene } = world;
+    const errors = vi.spyOn(console, 'error');
     director.setFastMode(true);
-    const fast = await run(capture(piece('p', 'w', 'e4'), piece('p', 'b', 'd5')));
-    expect(fast).toBeGreaterThan(1);
-    expect(fast).toBeLessThan(1.8);
+    for (const from of queenly) {
+      const [attacker, victim] = [put('q', 'b', from), put('n', 'w', 'd4')];
+      expect((await run(take(attacker, victim), { step: 1 / 20 })).done).toBe(true);
+      scene.remove(attacker.object, victim.object);
+    }
+    director.setFastMode(false);
+    expect(errors).not.toHaveBeenCalled();
   });
 
-  it('keeps the duellists face to face, on the board, and drops only the victim', async () => {
-    const attacker = piece('p', 'w', 'e4');
-    const victim = piece('p', 'b', 'd5');
-    const headHeight = ({ object }) => {
-      object.updateWorldMatrix(true, true);
-      return object.getObjectByName('head').getWorldPosition(new THREE.Vector3()).y;
-    };
-    await run(capture(attacker, victim), {
-      each(time) {
-        if (time < 0.7 || time > 4.6) return;
-        scene.updateMatrixWorld(true);
-        const forward = ({ object }) => new THREE.Vector3(0, 0, 1).transformDirection(object.getObjectByName('Rig').matrixWorld);
-        expect(forward(attacker).dot(forward(victim))).toBeLessThan(-0.75);
-        expect(attacker.object.position.y).toBeCloseTo(0);
-        expect(headHeight(attacker)).toBeGreaterThan(0.45);
-        if (time < 3.7) expect(headHeight(victim)).toBeGreaterThan(0.45);
-        if (time > 4.55) expect(headHeight(victim)).toBeLessThan(0.3);
-      },
-    });
+  it.each(['k', 'q', 'p'].flatMap((a) => TYPES.filter((v) => a !== 'p' || v !== 'p').flatMap((v) => COLORS.map((c) => [c, a, v]))))('the weapon of %s%s reaches %s', (color, type, other) => {
+    const { store } = world;
+    const attacker = makeFighter(type, color, store.light.get(color + type));
+    const victim = makeFighter(other, OTHER[color], store.light.get(OTHER[color] + other));
+    for (const from of type === 'q' ? ['d4', 'e1', 'h8'] : ['d4']) {
+      const stage = sceneFor({ attacker, victim, from: place(from), at: place('e5'), to: place('e5'), clocks, fast: false });
+      stage.show(0);
+      stage.show(stage.hit - 0.02);
+      const goal = victim.target(place(from));
+      stage.show(stage.hit - 0.001);
+      const along = { k: 0.80, q: 0.96, p: 0.97 }[type];
+      expect(attacker.body.blade(along).distanceTo(goal)).toBeLessThan(0.16);
+    }
   });
 
-  it.each(TYPES.flatMap((a) => TYPES.slice(0, 5).map((v) => [a, v])))('%s takes %s', async (a, v) => {
-    const time = await run(capture(piece(a, 'b', 'e6'), piece(v, 'w', 'd4')));
-    expect(time).toBeLessThan(6);
+  it.each([['w', 'e5', 'd5', 'd6'], ['b', 'd4', 'e4', 'e3']])('en passant by %s ends on the destination, not on the victim', async (color, from, on, to) => {
+    const { put, run, take, scene, calm } = world;
+    const [attacker, victim] = [put('p', color, from), put('p', OTHER[color], on)];
+    await run(take(attacker, victim, { to }));
+    const near = (square) => scene.children.some((c) => c.isGroup && c.visible && c !== attacker.object && c.position.distanceTo(place(square)) < 0.02);
+    expect(near(to)).toBe(true);
+    expect(near(on)).toBe(false);
+    attacker.object.position.copy(place(to));
+    await calm();
+    scene.remove(attacker.object, victim.object);
   });
 
-  it.each([[true, true], [true, false], [false, true]])('handles plain shapes (attacker %s, victim %s)', async (a, v) => {
-    const attacker = piece('p', 'w', 'e4', a);
-    const victim = piece('p', 'b', 'd5', v);
-    const before = pose(victim.object);
-    await run(capture(attacker, victim));
-    expect(attacker.object.position.distanceTo(at('d5'))).toBeCloseTo(0);
-    expect(pose(victim.object)).toEqual(before);
+  it('a promotion leaves nobody behind, so that core can put the new piece there', async () => {
+    const { put, run, take, scene, calm } = world;
+    const [attacker, victim] = [put('p', 'w', 'b7'), put('r', 'b', 'a8')];
+    const before = scene.children.length;
+    await run(take(attacker, victim, { promotion: 'q' }));
+    scene.remove(attacker.object, victim.object);
+    expect(scene.children.length).toBe(before - 2);
+    await calm();
   });
 
-  it('ends en passant on the destination, not on the victim', async () => {
-    const attacker = piece('p', 'w', 'e5');
-    await run(capture(attacker, piece('p', 'b', 'd5'), { to: 'd6', isEnPassant: true }));
-    expect(attacker.object.position.distanceTo(at('d6'))).toBeCloseTo(0);
+  it('pieces in the way go down for the fight and come back up', async () => {
+    const { put, run, take, scene } = world;
+    const [attacker, victim, blocker] = [put('n', 'w', 'e4'), put('p', 'b', 'f6'), put('p', 'w', 'e5')];
+    let low = 0;
+    await run(take(attacker, victim), { each: () => { low = Math.min(low, blocker.object.position.y); } });
+    expect(low).toBeLessThan(-0.8);
+    expect(blocker.object.position.y).toBe(0);
+    scene.remove(attacker.object, victim.object, blocker.object);
+  });
+
+  it.each([[true, true], [true, false], [false, true]])('simple shapes can fight too (attacker %s, victim %s)', async (a, v) => {
+    const { put, run, take, scene } = world;
+    const errors = vi.spyOn(console, 'error');
+    for (const type of TYPES) {
+      const [attacker, victim] = [put(type, 'w', 'c3', a), put('r', 'b', 'd4', v)];
+      const { t, done } = await run(take(attacker, victim), { step: 1 / 30 });
+      expect(done).toBe(true);
+      expect(t).toBeLessThan(6);
+      scene.remove(attacker.object, victim.object);
+    }
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it.each([['phone', 0.47], ['desktop', 1.19]])('both fighters stay in the picture, apart and on the floor (%s)', async (_, aspect) => {
+    const { put, run, take, scene, camera, calm } = world;
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    for (const [a, from, v, to] of [['p', 'e4', 'p', 'd5'], ['q', 'd1', 'n', 'd6'], ['b', 'h1', 'r', 'e4'], ['n', 'g1', 'q', 'h3'], ['k', 'a1', 'b', 'a2']]) {
+      const [attacker, victim] = [put(a, 'w', from), put(v, 'b', to)];
+      let shots = 0;
+      await run(take(attacker, victim), { step: 1 / 30, each: (t) => {
+        if (t < 0.9 || t > 1.5) return;
+        const cast = scene.children.filter((c) => c.isGroup && c.visible && c !== attacker.object && c !== victim.object && c.position.y > -0.01 && c.getObjectByProperty('isSkinnedMesh', true));
+        expect(cast).toHaveLength(2);
+        expect(cast[0].position.distanceTo(cast[1].position)).toBeGreaterThan(0.3);
+        camera.updateMatrixWorld(true);
+        for (const { position } of cast) {
+          expect(Math.abs(position.y)).toBeLessThan(0.05);
+          for (const y of [0.05, 0.9]) {
+            const p = new Vector3(position.x, y, position.z).project(camera);
+            expect(Math.max(Math.abs(p.x), Math.abs(p.y))).toBeLessThan(1);
+          }
+        }
+        shots++;
+      } });
+      expect(shots).toBeGreaterThan(10);
+      scene.remove(attacker.object, victim.object);
+      await calm();
+    }
+    camera.aspect = 1.4;
+    camera.updateProjectionMatrix();
   });
 
   it('survives stalled frames', async () => {
-    await run(capture(piece('p', 'w', 'e4'), piece('p', 'b', 'd5')), { step: 0.7, limit: 80 });
-    director.update(NaN);
+    const { put, run, take, scene } = world;
+    const [attacker, victim] = [put('r', 'b', 'a8'), put('q', 'w', 'a2')];
+    expect((await run(take(attacker, victim), { step: 0.9 })).done).toBe(true);
+    scene.remove(attacker.object, victim.object);
   });
 });
 
 describe('clean state', () => {
-  const snapshot = () => ({
-    camera: [...camera.position.toArray(), ...camera.quaternion.toArray(), camera.fov, camera.zoom],
-    children: [...scene.children],
+  const fights = [['p', 'e4', 'p', 'd5'], ['n', 'e4', 'r', 'd6'], ['r', 'a1', 'n', 'a7'], ['b', 'f1', 'k', 'b5'], ['q', 'd1', 'q', 'd8'], ['k', 'e1', 'b', 'f2']];
+  it.each(fights)('%s on %s against %s on %s can be skipped at any moment', async (a, from, v, to) => {
+    const { put, run, take, scene, director, view, calm } = world;
+    const errors = vi.spyOn(console, 'error');
+    for (const moment of [0, 0.2, 1.1, 1.8, 2.6, 3.3]) {
+      await calm();
+      const before = view();
+      const [attacker, victim, near] = [put(a, 'w', from), put(v, 'b', to), put('p', 'b', 'c6')];
+      const things = scene.children.length;
+      const fight = take(attacker, victim);
+      if (moment) await run(fight, { until: moment });
+      director.skip();
+      await fight;
+      expect(director.busy).toBe(false);
+      expect(view()).toEqual(before);
+      expect(near.object.position.y).toBe(0);
+      scene.remove(victim.object);
+      attacker.object.position.copy(place(to));
+      await calm();
+      expect(scene.children.length).toBe(things - 1);
+      expect(attacker.object.children[0].visible).toBe(true);
+      scene.remove(attacker.object, near.object);
+    }
+    expect(errors).not.toHaveBeenCalled();
   });
 
-  it('restores the camera, the bystanders and the scene after a fight', async () => {
-    const crowd = ['c4', 'e5', 'd4', 'd6', 'f4', 'c5'].map((square) => piece('p', 'w', square));
-    const ctx = capture(piece('q', 'w', 'h1'), piece('n', 'b', 'd5'));
-    const before = { ...snapshot(), crowd: crowd.map(({ object }) => pose(object)) };
-    let moved = 0;
-    let made = false;
-    await run(ctx, {
-      each() {
-        moved = Math.max(moved, camera.position.distanceTo(new THREE.Vector3(1, 8, 9)));
-        made ||= crowd.some(({ object }) => object.scale.x < 0.1);
-      },
-    });
-    expect(moved).toBeGreaterThan(2);
-    expect(made).toBe(true);
-    expect({ ...snapshot(), crowd: crowd.map(({ object }) => pose(object)) }).toEqual(before);
+  it('skip is safe when nothing happens', () => {
+    expect(() => { world.director.skip(); world.director.skip(); }).not.toThrow();
   });
 
-  it.each([0, 0.3, 1.06, 2, 3.8, 4.4, 5])('skips cleanly %s s into the duel', async (moment) => {
-    const attacker = piece('p', 'w', 'e4');
-    const victim = piece('p', 'b', 'd5');
-    const bystander = piece('p', 'w', 'e5');
-    const before = snapshot();
-    const poses = [attacker, victim, bystander].map(({ object }) => pose(object));
-    let settled = false;
-    const done = director.playCapture(capture(attacker, victim)).then(() => { settled = true; });
-    for (let t = 0; t < moment; t += 1 / 60) director.update(1 / 60);
-    expect(settled).toBe(false);
-    director.skip();
-    expect(victim.object.visible).toBe(false); // cannot flash up before core removes it
-    await done;
-    poses[0].splice(0, 3, ...at('d5').toArray());
-    expect([attacker, victim, bystander].map(({ object }) => pose(object))).toEqual(poses);
-    expect(snapshot()).toEqual(before);
+  it('a new game in the middle of the goodbye leaves nobody behind', async () => {
+    const { put, run, take, scene, calm } = world;
+    const [attacker, victim] = [put('q', 'w', 'd1'), put('p', 'b', 'd4')];
+    const things = scene.children.length;
+    await run(take(attacker, victim));
+    scene.remove(attacker.object, victim.object); // core clears the board
+    await calm();
+    expect(scene.children.length).toBe(things - 2);
+  });
+});
 
-    // The mixers are back to standing: same pose as a piece that never fought.
-    const head = (object) => object.getObjectByName('head').getWorldPosition(new THREE.Vector3()).y;
-    director.update(1 / 60);
-    scene.updateMatrixWorld(true);
-    expect(head(attacker.object)).toBeCloseTo(head(bystander.object), 1);
-    expect(head(victim.object)).toBeCloseTo(head(bystander.object), 1);
+describe('light and detailed models', () => {
+  it('fights with the detailed ones when they are ready, and gives the light ones back', async () => {
+    const real = await board({ renderer: null });
+    const { store, director, put, run, take, scene, calm } = real;
+    store.keep = 2;
+    director.expect(['wq', 'bn']);
+    for (let i = 0; i < 400 && !(store.ready.has('wq') && store.ready.has('bn')); i++) await new Promise((r) => setTimeout(r, 25));
+    expect([...store.ready.keys()].sort()).toEqual(['bn', 'wq']);
+    const [attacker, victim] = [put('q', 'w', 'd1'), put('n', 'b', 'd5')];
+    const twin = attacker.object.children[0];
+    const body = store.detailed('w', 'q');
+    let [seen, twice] = [0, false];
+    const triangles = (o) => { let n = 0; o.traverse((m) => { if (m.isMesh) n += m.geometry.index.count / 3; }); return n; };
+    const { t } = await run(take(attacker, victim), { each: () => { if (body.group.parent === scene) seen++; twice ||= twin.visible; } });
+    expect(seen).toBeGreaterThan(t * 50);
+    expect(twice).toBe(false);
+    expect(triangles(body.group)).toBeGreaterThan(4 * triangles(twin));
+    attacker.object.position.copy(place('d5'));
+    await calm();
+    expect(twin.visible).toBe(true);
+    expect(body.group.parent).toBeNull();
+    // Both have the same size and stand alike, so nobody sees the change.
+    const light = makeFighter('q', 'w', store.light.get('wq'));
+    for (const f of [light, body]) { f.put(0, 0, 0); f.idle(2); f.write(1 / 30); }
+    const [a, b] = [outline(light.group), outline(body.group)];
+    expect(a.max.distanceTo(b.max)).toBeLessThan(0.06);
+    expect(a.min.distanceTo(b.min)).toBeLessThan(0.06);
+    director.dispose();
+    expect(store.ready.size).toBe(0);
+    expect(scene.children.filter((c) => c !== attacker.object && c !== victim.object)).toHaveLength(0);
+    expect(() => { director.update(1 / 60); director.skip(); director.dispose(); }).not.toThrow();
+  }, 30000);
+
+  it('fights with the light ones while the detailed ones are on their way', async () => {
+    const { store, put, run, take, scene } = world;
+    expect(store.ready.size).toBe(0);
+    const [attacker, victim] = [put('b', 'b', 'c8'), put('p', 'w', 'e6')];
+    expect((await run(take(attacker, victim))).done).toBe(true);
+    scene.remove(attacker.object, victim.object);
   });
 
-  it('is safe to skip when idle and to fight again after a skip', async () => {
-    expect(() => director.skip()).not.toThrow();
-    const attacker = piece('p', 'w', 'e4');
-    const victim = piece('p', 'b', 'd5');
-    const first = director.playCapture(capture(attacker, victim));
-    director.update(0.05);
-    director.skip();
-    await first;
-    attacker.object.position.copy(at('e4'));
-    expect(await run(capture(attacker, victim))).toBeGreaterThan(4);
+  it('plays on when some or all models are missing', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const some = await board({ read: (url) => (url.includes('rook') ? Promise.reject(new Error('gone')) : read(url)), parse });
+    expect(some.director.createPiece('r', 'w')).toBeNull();
+    expect(some.director.createPiece('q', 'w')).toBeTruthy();
+    await expect(board({ read: () => Promise.reject(new Error('offline')) })).rejects.toThrow();
   });
+});
 
-  it('rejects but still cleans up when a fight breaks', async () => {
-    const attacker = piece('p', 'w', 'e4');
-    const victim = piece('p', 'b', 'd5');
-    const before = snapshot();
-    const done = director.playCapture(capture(attacker, victim));
-    for (let i = 0; i < 30; i++) director.update(1 / 60);
-    const broken = vi.spyOn(camera.position, 'set').mockImplementation(() => { throw new Error('broken'); });
-    director.update(1 / 60);
-    await expect(done).rejects.toThrow('broken');
-    broken.mockRestore();
-    expect(snapshot()).toEqual(before);
-    expect(victim.object.visible).toBe(true);
+describe('sound', () => {
+  it('uses the names of the contract, and a broken one never stops a fight', async () => {
+    const played = new Set();
+    const loud = await board({ sound: { play: (name) => { played.add(name); throw new Error('no sound today'); } } });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const type of TYPES) {
+      const [attacker, victim] = [loud.put(type, 'w', 'e4'), loud.put('p', 'b', 'd5')];
+      expect((await loud.run(loud.take(attacker, victim), { step: 1 / 30 })).done).toBe(true);
+      loud.scene.remove(attacker.object, victim.object);
+    }
+    expect(played.size).toBeGreaterThan(4);
+    for (const name of played) expect(['step', 'swing', 'clash', 'hit', 'heavy', 'magic', 'blast', 'fall', 'move']).toContain(name);
   });
 });

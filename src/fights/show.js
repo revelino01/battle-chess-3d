@@ -17,13 +17,16 @@ export class Show {
     for (const w of this.effects.weather) { w.rotation.y = Math.PI / 2; w.scale.set(1.35, 1.3, 1.7); }
     this.trails = [new Trail(TINT.ice.trail), new Trail(TINT.volcano.trail), new Trail(TINT.ice.trail, 14), new Trail(TINT.volcano.trail, 14)];
     for (const trail of this.trails) scene.add(trail.mesh);
-    this.spells = {};
+    this.spells = { ice: new Spell('ice'), volcano: new Spell('volcano') };
+    for (const spell of Object.values(this.spells)) scene.add(spell.group);
     this.shake = 0;
     this.time = 0;
   }
 
   play(name, volume = 1, rate = 1) {
-    this.sound.play(name, { volume, rate });
+    try {
+      this.sound.play(name, { volume, rate });
+    } catch { /* a fight goes on without sound */ }
   }
 
   /** The streaks of quick blades. */
@@ -127,7 +130,6 @@ export class Show {
   /** Ice or fire runs over the ground and ends exactly under the victim. */
   #cast({ attacker }, length) {
     const { army, group } = attacker;
-    if (!this.spells[army]) this.scene.add((this.spells[army] = new Spell(army)).group);
     const spell = this.spells[army];
     spell.start(group.matrixWorld);
     spell.group.scale.z = length / 3.0;

@@ -84,7 +84,7 @@ export class Land {
       const off = i ? 0.26 * size : 0;
       return { at: [x + Math.cos(a) * off, GROUND, z + Math.sin(a) * off], turn: [Math.sin(a) * lean, random() * 3, -Math.cos(a) * lean], size: [s * wide, s * 1.35, s * wide] };
     }));
-    const ice = new MeshStandardMaterial({ color: 0x6fb4e6, roughness: 0.10, metalness: 0, emissive: 0x0a3a78, emissiveIntensity: 0.45, envMapIntensity: 1.6, transparent: true, opacity: 0.92 });
+    const ice = new MeshStandardMaterial({ color: 0x6fb4e6, roughness: 0.24, metalness: 0, emissive: 0x0a3a78, emissiveIntensity: 0.45, envMapIntensity: 1.6, transparent: true, opacity: 0.92 });
     const small = [[-5.9, 3.4, 5, 0.55], [5.9, 4.6, 5, 0.6], [-6.1, 5.9, 6, 0.75], [6.3, 2.2, 4, 0.4], [2.2, 6.0, 4, 0.35], [-2.6, 6.2, 4, 0.4]];
     const big = [[-11.6, 5.5, 7, 2.4], [11.8, 6.5, 7, 2.6], [-8.6, 11.5, 7, 2.2], [8.2, 12.0, 6, 2.0], [0.5, 14.5, 7, 2.8], [-15, 1.0, 6, 3.0], [15.5, 0.8, 5, 2.6]];
     const mirror = (list) => list.map(([x, z, n, s]) => [-x, -z, n, s]);

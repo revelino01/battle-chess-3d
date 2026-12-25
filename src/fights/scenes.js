@@ -75,9 +75,10 @@ class Victim {
   }
 
   spot(t) {
-    const far = this.back(t - this.hit);
     const k = clamp01((t - this.hit) / 1.2);
-    return { x: this.at.x + this.way.x * far, z: this.at.z + this.way.z * far, y: 0, h: mix(this.fighter.height, this.fighter.type === 'p' ? 0.25 : 0.45, k), r: 0.26 };
+    const falls = this.score ? k : 0; // whoever falls, falls away from the blow
+    const far = this.back(t - this.hit) + 0.34 * falls;
+    return { x: this.at.x + this.way.x * far, z: this.at.z + this.way.z * far, y: 0, h: mix(this.fighter.height, this.fighter.type === 'p' ? 0.25 : 0.45, k), r: 0.26 + 0.20 * falls };
   }
 }
 

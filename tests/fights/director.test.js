@@ -180,6 +180,36 @@ describe('captures', () => {
     expect(errors).not.toHaveBeenCalled();
   });
 
+  it.each([['phone', 0.47], ['desktop', 1.19]])('both fighters stay in the picture, apart and on the floor (%s)', async (_, aspect) => {
+    const { put, run, take, scene, camera, calm } = world;
+    camera.aspect = aspect;
+    camera.updateProjectionMatrix();
+    for (const [a, from, v, to] of [['p', 'e4', 'p', 'd5'], ['q', 'd1', 'n', 'd6'], ['b', 'h1', 'r', 'e4'], ['n', 'g1', 'q', 'h3'], ['k', 'a1', 'b', 'a2']]) {
+      const [attacker, victim] = [put(a, 'w', from), put(v, 'b', to)];
+      let shots = 0;
+      await run(take(attacker, victim), { step: 1 / 30, each: (t) => {
+        if (t < 0.9 || t > 1.5) return;
+        const cast = scene.children.filter((c) => c.isGroup && c.visible && c !== attacker.object && c !== victim.object && c.position.y > -0.01 && c.getObjectByProperty('isSkinnedMesh', true));
+        expect(cast).toHaveLength(2);
+        expect(cast[0].position.distanceTo(cast[1].position)).toBeGreaterThan(0.3);
+        camera.updateMatrixWorld(true);
+        for (const { position } of cast) {
+          expect(Math.abs(position.y)).toBeLessThan(0.05);
+          for (const y of [0.05, 0.9]) {
+            const p = new Vector3(position.x, y, position.z).project(camera);
+            expect(Math.max(Math.abs(p.x), Math.abs(p.y))).toBeLessThan(1);
+          }
+        }
+        shots++;
+      } });
+      expect(shots).toBeGreaterThan(10);
+      scene.remove(attacker.object, victim.object);
+      await calm();
+    }
+    camera.aspect = 1.4;
+    camera.updateProjectionMatrix();
+  });
+
   it('survives stalled frames', async () => {
     const { put, run, take, scene } = world;
     const [attacker, victim] = [put('r', 'b', 'a8'), put('q', 'w', 'a2')];

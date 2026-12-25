@@ -515,6 +515,6 @@ async function init() {
 }
 
 // For looking at the game from outside while working on it; not in the finished site.
-if (import.meta.env.DEV) window.battle = { game, boardView, director, executeMove, syncAll };
+if (import.meta.env.DEV) window.battle = { game, boardView, director, executeMove, syncAll, selected: () => selectedSquare };
 
 init();

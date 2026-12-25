@@ -639,6 +639,13 @@ body {
     min-height: 50dvh;
   }
 
+  .loading-banner {
+    top: calc(max(10px, env(safe-area-inset-top)) + 44px);
+    width: max-content;
+    max-width: calc(100% - 24px);
+    border-radius: 14px;
+  }
+
   .mobile-hud {
     position: absolute;
     top: max(10px, env(safe-area-inset-top));

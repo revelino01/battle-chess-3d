@@ -59,7 +59,7 @@ export class FightCamera {
     const { angle, lift, side } = best;
     const drift = side * 9;
     view.plan(samples, [{ t: 0, v: [angle * deg - drift, lift + 3] }, { t: scene.hit, v: [angle * deg, lift] }, { t: Math.max(scene.hit + 0.5, scene.end), v: [angle * deg + drift * 0.6, lift + 3] }], { margin: narrow ? 0.80 : 0.70, least: 2.3 });
-    this.hiders = this.#hiding(best.back, pieces);
+    this.hiders = [...new Set([...this.#hiding(best.back, pieces), ...this.#covering(scene, pieces)])];
     return this.hiders;
   }
 
@@ -76,6 +76,41 @@ export class FightCamera {
       const beside = d.addScaledVector(flat, -ahead).length();
       return beside < 0.40 + 0.05 * ahead && h > shot.y * 0.55 + slope * ahead;
     }));
+  }
+
+  /** Which pieces cover a fighter in the pictures that the camera will really take. */
+  #covering(scene, pieces) {
+    const { proxy, view } = this;
+    const found = new Set();
+    const v = new Vector3();
+    // Left, right, bottom and top in the picture, and how far away.
+    const frame = ({ x, z, y = 0, h, r }) => {
+      const away = v.set(x, y + h / 2, z).applyMatrix4(proxy.matrixWorldInverse).z * -1;
+      if (away < 0.15) return null;
+      const tall = 1 / (away * view.tallest);
+      const cx = v.x / (away * view.widest);
+      const cy = v.y * tall;
+      const wide = r / (away * view.widest);
+      return { left: cx - wide, right: cx + wide, low: cy - h / 2 * tall, high: cy + h / 2 * tall, away };
+    };
+    for (let i = 1; i < 10; i++) {
+      const t = scene.end * i / 10;
+      view.film(t);
+      proxy.updateMatrixWorld(true);
+      proxy.matrixWorldInverse.copy(proxy.matrixWorld).invert();
+      const fighters = scene.spots(t).map(frame).filter(Boolean);
+      for (const piece of pieces) {
+        if (found.has(piece)) continue;
+        const p = frame({ x: piece.x, z: piece.z, h: piece.h, r: 0.24 });
+        if (!p) continue;
+        for (const f of fighters) {
+          const w = Math.min(p.right, f.right) - Math.max(p.left, f.left);
+          const h = Math.min(p.high, f.high) - Math.max(p.low, f.low);
+          if (p.away < f.away - 0.1 && w > 0 && h > 0 && w * h > 0.10 * (f.right - f.left) * (f.high - f.low)) found.add(piece);
+        }
+      }
+    }
+    return found;
   }
 
   /** seen: seconds since the start for the viewer; left: seconds until the end for the viewer. */

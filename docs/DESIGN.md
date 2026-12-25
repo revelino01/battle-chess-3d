@@ -4,13 +4,13 @@
 Chess on a 3D board where each capture plays a short fight. Chess rules decide
 the winner; the fight is only a show. Public, free static site (Cloudflare Pages).
 
-## First version
+## The game
 - Two players on one screen, or one player against the computer. Full chess rules.
-- One finished fight: pawn takes pawn, a sword duel the attacker wins.
-- Every other capture uses a simple generic fallback.
+- Ice plays White, Volcano plays Black. All designs are our own work.
+- Every piece can take every other piece in a real fight (see Captures).
 - Fights can be skipped, and a fast mode shortens them.
 
-Not in this version: online play, accounts, the other fights.
+Not in this version: online play, accounts. The first, cartoon version is on the branch `cartoon-pieces`.
 
 ## Approaches considered
 - **Three.js (picked):** light, loads fast, enough for pre-made clips.
@@ -19,7 +19,7 @@ Not in this version: online play, accounts, the other fights.
 
 ## Constraints
 - Static output only: `npm run build` writes `dist/`.
-- Every shipped file under 25 MiB (Cloudflare Pages limit); aim for under 3 MB per model.
+- Every shipped file under 25 MiB (Cloudflare Pages limit); aim for under 500 kB per light model and 4 MB per detailed one.
 - Only assets whose license allows redistribution in a public repo (prefer CC0).
   Record source and license in `public/assets/CREDITS.md`. No Mixamo files.
 - Plain JavaScript ES modules, Vite, Three.js, chess.js. LF line endings.
@@ -29,14 +29,17 @@ Not in this version: online play, accounts, the other fights.
 |---|---|
 | `src/core/**`, `src/main.js`, `index.html`, `src/style.css`, `tests/core/**` | core |
 | `src/core/sound.js`, `public/sounds/**` | core |
-| `src/fights/**`, `public/assets/**`, `fight-demo.html`, `tools/**`, `tests/fights/**` | fights |
+| `src/fights/**`, `src/models/**`, `public/assets/**`, `tools/**`, `tests/fights/**`, `tests/models/**` | fights |
+| `src/duel/**`, `src/pieces/**`, `src/beasts/**` and their pages and tests | the models, their movement and the demo pages; the game uses them too |
 | `docs/DESIGN.md`, `package.json`, `vite.config.js` | shared: change only when necessary |
 
 ## Board coordinates
 - One unit per square. Board centred on the origin, playing surface at y = 0.
 - File a..h maps to x = -3.5..3.5. Rank 1..8 maps to z = 3.5..-3.5.
 - a1 = (-3.5, 0, 3.5), h8 = (3.5, 0, -3.5). White faces -z, black faces +z.
-- Piece origin is at the centre of its base. Pieces fit in 0.8 x 0.8, at most 1.6 tall.
+- Piece origin is at the centre of its base. At rest a piece stays inside its square.
+- Heights in units: pawn 1.0, rook 1.4 (tower), knight 1.4, bishop and queen 1.4, king 1.6 (`HEIGHT` in
+  `src/fights/fighters.js`); a raised lance or staff may reach 2.
 
 ## Contract
 `src/fights/index.js` exports `createFightDirector({ scene, camera, renderer, sound })`,
@@ -48,6 +51,16 @@ which returns:
     skip(): void
     setFastMode(enabled): void
     update(deltaSeconds): void
+
+`load({ onProgress })` calls `onProgress(0..1)`, resolves with `{ missing: ['wr', ...] }` and rejects
+only when no model at all could be loaded. The rest is optional; core works without it:
+
+    playMove({ pieces, promotion }): Promise<void>   an ordinary move in the style of the piece;
+        pieces: [{ type, color, object, from, to }], two of them when castling
+    expect(['wp', 'bn', ...]): void     who may fight soon, so that their detailed models come first
+    setQuality(level), resize(pixelHeight): void     see Quality
+    unpacking: boolean                  models are being opened, so frames are slow for a moment
+    dispose(): void
 
 `type` is p, n, b, r, q or k. `color` is w or b.
 `createPiece` returns null when there is no model; core then draws a simple shape.
@@ -70,7 +83,42 @@ Rules:
 - Afterwards core removes the victim, snaps the attacker to `to`, and applies
   promotion. Core does this even if the promise rejects, so a broken fight never
   breaks the game.
-- `skip` makes the current `playCapture` resolve promptly. It is safe when idle.
+- `playMove` follows the same rules: core awaits it, then puts the pieces on their squares.
+- `skip` makes the current `playCapture` or `playMove` resolve promptly. It is safe when idle.
+
+## Captures
+A scene (`src/fights/scenes.js`) serves one kind of attacker against all victims; each victim
+knows how to stand, be hit and die (`fighters.js`).
+
+| Attacker | Scene | Seconds |
+|---|---|---|
+| pawn takes pawn | sword duel | 5.2 |
+| pawn takes a bigger piece | one thrust | 3.0 to 3.2 |
+| knight | lance charge | 3.8 |
+| bishop | a spell runs over the ground | 3.8 to 5.1, longer from far away |
+| rook | the dragon drops its tower | 4.8 to 5.2 |
+| queen | two blades | 3.5 to 4.1 |
+| king | great sword | 3.4 to 3.7 |
+
+Fast mode plays all of them in 1.8 seconds, and moves in 0.5. Ordinary moves take 0.6 to 1.3.
+Pieces that stand in the way of the fight or the camera sink into the board and come back up.
+
+On the board all pieces of one kind share one skeleton in one of a few rhythms (`crowd.js`). Whoever moves
+or fights is replaced by a body of its own for that time: the detailed model if it is in memory, else the
+light one. The camera returns to exactly where it was.
+
+## Loading
+1. Twelve light models (4.3 MB). The board appears when they are there; missing ones become simple shapes.
+2. Detailed models (38 MB) in the background, first the ones that `expect` names. Only two to four are
+   kept unpacked, the others are freed. Nothing of this happens when the browser asks to save data.
+
+`src/models/fetch.js` gives up a download that is silent for 12 seconds and tries again, a few times.
+After that the player sees a message with a reload button. The demo pages use the same code.
+
+## Quality
+`src/core/quality.js` has three levels: pixel ratio, glow, shadows, texture size, idle poses a second and
+models in memory. Auto guesses a level from the device, goes down when frames are slow for more than a
+second, and up once if there is time to spare. High and Low are fixed. The choice is remembered.
 
 ## Sound
 `src/core/sound.js` exports `createSound()`, which returns:

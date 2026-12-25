@@ -865,7 +865,7 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto' }) {
     }
 
     land.update(now / 1000, camera);
-    if (director?.unpacking) picture.forgive();
+    picture.excuse(Boolean(director?.unpacking), real);
     picture.draw(real);
   }
 

@@ -17,6 +17,8 @@ export const GAME_LEVELS = [
   { ...LEVELS[2], idle: 30, shadows: 1, keep: 4, size: 2048, sharp: 8 },
 ];
 
+const GRACE = 4; // seconds
+
 /** Steps down when frames are slow, and up again once if there is plenty of time. */
 export class Pace extends Governor {
   constructor(level, options = {}) {
@@ -51,6 +53,7 @@ export class Picture {
     this.guess = guessLevel(device);
     this.size = [1, 1];
     this.frames = 0;
+    this.grace = GRACE;
     renderer.shadowMap.autoUpdate = false;
     this.choose(setting);
   }
@@ -92,9 +95,15 @@ export class Picture {
     return ratio;
   }
 
-  /** Something heavy is going on: what is measured now says nothing about the device. */
+  /** Something heavy was just done: what is measured now says nothing about the device. */
   forgive() {
     this.pace.reset();
+  }
+
+  /** While models are unpacked slow frames are excused, but not for long: a slow device needs help. */
+  excuse(unpacking, delta) {
+    if (!unpacking) this.grace = GRACE;
+    else if ((this.grace -= delta) > 0) this.forgive();
   }
 
   draw(delta) {

@@ -284,6 +284,12 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
       show.update(delta, passed);
     },
 
+    /** 'wp', 'bk' … for a piece made here. */
+    nameOf(object) {
+      const piece = crowd.pieces.get(object);
+      return piece ? piece.color + piece.type : null;
+    },
+
     /** Models are being unpacked: frames are slower now than the device deserves. */
     get unpacking() {
       return Boolean(store.warming) && !store.busy;

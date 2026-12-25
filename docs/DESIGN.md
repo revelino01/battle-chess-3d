@@ -117,13 +117,37 @@ far away the victim is, and fits the blow to it, so a king really bends down to 
 | pawn takes pawn | sword duel | 5.2 |
 | pawn takes a bigger piece | ducks behind the shield, leaps, thrusts upwards | 2.4 to 3.3 |
 | knight | lance charge | 3.8 |
-| bishop | a ring of light leaves the runes and runs over the ground | 3.3 to 5.1, longer from far away |
+| bishop | his ring opens a circle in the sky and a meteor falls through it | 4.8 to 5.9, longer from far away |
 | rook | the dragon drops its tower | 4.8 to 5.2 |
 | queen | one turn on the ball of the foot, two cuts, a still pose | 2.8 to 4.4 |
 | king | great sword | 2.9 to 3.7 |
 
-Fast mode plays all of them in 1.8 seconds, and moves in 0.5. Ordinary moves take 0.6 to 1.3.
+Fast mode plays all of them in 1.8 seconds, the bishop's in about 2, and moves in 0.5. Ordinary moves take 0.6 to 1.3.
 Pieces that stand in the way of the fight or the camera sink into the board and come back up.
+
+### The bishop's meteor
+`src/fights/summon.js` is the scene, `src/pieces/meteor.js` the circle, the meteor and what they leave;
+`pieces.html` shows the same one. `TIMES` holds every step, in seconds after the staff hits the ground:
+
+| Step | Full | Fast |
+|---|---|---|
+| the ring leaves the staff and rises | 0.04 to 0.80 | 0.02 to 0.24 |
+| the circle draws itself, its mark appears on the square, the victim looks up | 0.62 to 1.12 | 0.12 to 0.30 |
+| the meteor breaks through | 1.18 | 0.34 |
+| impact, after a short slow moment | 1.80 | 0.62 |
+| the frozen or burnt victim breaks apart | 2.24 | 0.76 |
+| the ring is back on the staff | 2.92 | 1.02 |
+
+- Ice: a jagged crystal with threads of frost; a crown of spikes, the victim freezes and bursts. Volcano: a
+  tumbling rock with fire and smoke; it blows apart, the victim turns to ash and crumbles, cracks cool down.
+- `Meteor.show(t)` draws any moment from the time alone, so a fight can stop anywhere: `stop()` hides it all.
+- It comes from beyond the victim, at 54 or 58 degrees, and never over the bishop. A scene may have `view(narrow)`
+  and `aim(angle, narrow)`: the camera picks a side first, then the sky opens where that side sees it best.
+- Pieces next to the square shiver (`tremble`) and stand exactly as before when it is over.
+- Shapes, signs and effects are made by our own code. The signs are those of the ring on the staffs.
+- Both meteors are built once. After loading and after a change of quality they are drawn for three frames far
+  below the board, so that the first real one does not stall. Low draws about a third of the particles and no light.
+- When the system asks for reduced motion, all fights shake a quarter as much and the meteor lights less.
 
 On the board all pieces of one kind share one skeleton in one of a few rhythms (`crowd.js`). Whoever moves
 or fights is replaced by a body of its own for that time: the detailed model if it is in memory, else the
@@ -146,13 +170,16 @@ second, and up once if there is time to spare. High and Low are fixed. The choic
 `src/core/sound.js` exports `createSound()`, which returns:
 
     play(name, { volume = 1, rate = 1 } = {}): void
+    stop(name): void
     setMuted(muted): void
     isMuted(): boolean
 
 - `play` never throws, and does nothing when muted, before the first user gesture,
   or for an unknown name. Repeated plays vary slightly so they do not sound mechanical.
+- `stop` ends what still sounds under that name, for example when a fight is skipped. It never throws.
 - Fights may use: `step`, `swing`, `clash` (metal on metal or shield), `hit` (blade lands),
-  `heavy` (hammer or axe smash), `magic` (spell cast), `blast` (spell lands), `fall` (body drops).
+  `heavy` (hammer or axe smash), `magic` (spell cast), `blast` (spell lands), `fall` (body drops),
+  `rumble` (the sky opens and something comes down), `impact` (it lands). The bishop's ring also uses `select`.
 - Core uses: `move`, `select`, `check`, `end`.
 - `sound` is optional for the director; it must work without one.
 - Sound files need a license that allows redistribution. Credits go in `public/sounds/CREDITS.md`.

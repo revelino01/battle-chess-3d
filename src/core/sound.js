@@ -9,6 +9,8 @@ export const SOUND_FILES = Object.freeze({
   magic: Object.freeze(['magic.mp3']),
   blast: Object.freeze(['blast.mp3']),
   fall: Object.freeze(['fall.mp3']),
+  rumble: Object.freeze(['rumble.mp3']),
+  impact: Object.freeze(['impact.mp3']),
   move: Object.freeze(['move.mp3']),
   select: Object.freeze(['select.mp3']),
   check: Object.freeze(['check.mp3']),
@@ -24,6 +26,8 @@ const SOUND_GAIN = Object.freeze({
   magic: 0.75,
   blast: 0.95,
   fall: 0.85,
+  rumble: 0.7,
+  impact: 1.0,
   move: 0.7,
   select: 0.45,
   check: 0.75,
@@ -337,7 +341,7 @@ export function createSound(options = {}) {
       source.connect(gainNode);
       gainNode.connect(masterGain);
 
-      const voice = { source, gain: gainNode };
+      const voice = { name, source, gain: gainNode };
       activeVoices.add(voice);
       source.onended = () => {
         activeVoices.delete(voice);
@@ -356,6 +360,13 @@ export function createSound(options = {}) {
       source.start(0);
     } catch {
       // Sound problems must never throw or delay gameplay
+    }
+  }
+
+  /** Ends every voice of this name, for a long sound whose fight is over. */
+  function stop(name) {
+    for (const voice of [...activeVoices]) {
+      if (voice.name === name) stopVoice(voice);
     }
   }
 
@@ -385,6 +396,7 @@ export function createSound(options = {}) {
 
   return {
     play,
+    stop,
     setMuted,
     isMuted,
   };

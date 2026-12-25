@@ -1,6 +1,6 @@
 # Sound credits
 
-All sound effects are recorded CC0 audio files from [Kenney](https://kenney.nl/assets), converted to mono 44.1 kHz MP3 (with silence trimming, short anti-click fades, and peak normalization) so Chrome, Firefox, and Safari all decode them reliably.
+Except for the two at the end, all sound effects are recorded CC0 audio files from [Kenney](https://kenney.nl/assets), converted to mono 44.1 kHz MP3 (with silence trimming, short anti-click fades, and peak normalization) so Chrome, Firefox, and Safari all decode them reliably.
 
 The `License.txt` inside each downloaded pack confirms **Creative Commons Zero (CC0 1.0)** (`http://creativecommons.org/publicdomain/zero/1.0/`): free to use in personal, educational, and commercial projects; credit is appreciated but not mandatory.
 
@@ -26,3 +26,13 @@ The `License.txt` inside each downloaded pack confirms **Creative Commons Zero (
 | `end.mp3` | `end` | [Interface Sounds (1.0)](https://kenney.nl/assets/interface-sounds) | `Audio/confirmation_001.ogg` | Kenney | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 `check.mp3` was trimmed to 1.05 s with a 0.12 s fade-out.
+
+## Made for this game
+
+These use no recordings. `tools/sound/meteor.py` calculates them from noise and sine waves (numpy, then ffmpeg for the MP3).
+They are our own work, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) as well.
+
+| Output file | Sound name | What it is |
+|---|---|---|
+| `rumble.mp3` | `rumble` | the meteor coming down |
+| `impact.mp3` | `impact` | the meteor landing |

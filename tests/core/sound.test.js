@@ -251,6 +251,29 @@ describe('sound', () => {
     expect(ctx.resumeCalls).toBe(2);
   });
 
+  it('stops one sound and leaves the others alone', async () => {
+    const target = createFakeTarget();
+    const { FakeAudioContext, instances } = createFakeAudioContextClass();
+    const fetchImpl = vi.fn(() => Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(4)) }));
+    const sound = createSound({ storage: createMemoryStorage(), AudioContextClass: FakeAudioContext, fetchImpl, target, doc: null });
+    expect(() => sound.stop('rumble')).not.toThrow();
+    target.emit('pointerdown');
+    await flushMicrotasks();
+    sound.play('rumble');
+    sound.play('step');
+    sound.stop('rumble');
+    const [rumble, step] = instances[0].sources;
+    expect(rumble.stop).toHaveBeenCalledTimes(1);
+    expect(step.stop).not.toHaveBeenCalled();
+    expect(() => sound.stop('does-not-exist')).not.toThrow();
+  });
+
+  it('keeps the sounds of the meteor small', () => {
+    const size = ['rumble', 'impact'].flatMap((name) => SOUND_FILES[name]).reduce((sum, file) => sum + statSync(join(process.cwd(), 'public', 'sounds', file)).size, 0);
+    expect(size).toBeGreaterThan(0);
+    expect(size).toBeLessThan(80 * 1024);
+  });
+
   it('ships all mapped sound files under 600 KB total', () => {
     const dir = join(process.cwd(), 'public', 'sounds');
     const files = Object.values(SOUND_FILES).flat();

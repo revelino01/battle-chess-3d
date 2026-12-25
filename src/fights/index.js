@@ -1,5 +1,5 @@
 // The fight director: pieces for the board, ordinary moves and captures (see docs/DESIGN.md).
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { squareToWorld } from '../core/coords.js';
 import { Clock, clamp01, smooth } from '../duel/tracks.js';
 import { surroundings } from '../duel/arena.js';
@@ -23,7 +23,16 @@ const place = (square) => {
   return new Vector3(x, 0, z);
 };
 
-export function createFightDirector({ scene, camera, renderer = null, sound = null, base, store: given = null, level = LEVELS[2] }) {
+/** The system asks for less movement on the screen. */
+const wantsCalm = () => {
+  try {
+    return Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  } catch {
+    return false;
+  }
+};
+
+export function createFightDirector({ scene, camera, renderer = null, sound = null, base, store: given = null, level = LEVELS[2], calm = wantsCalm }) {
   const store = given ?? new Store({ base: base ?? import.meta.env?.BASE_URL ?? '/', renderer });
   let quality = level;
   let fast = false;
@@ -133,7 +142,7 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
     const slow = clock.rateAt(t);
     for (const { fighter } of bodies) {
       if (fighter.simple) continue;
-      if (fighter.type === 'b') fighter.haste = 1.4 + (stage.hit ? 9 * Math.exp(-(((t - stage.hit + 0.5) / 0.5) ** 2)) : 0);
+      if (fighter.type === 'b') fighter.haste = 1.4 + (stage.cast ? 9 * Math.exp(-(((t - stage.cast) / 0.45) ** 2)) : 0);
       fighter.write(Math.max(0, passed));
       fighter.glow?.(crowd.clock);
       if (stage.hit) show.follow(fighter, t);
@@ -142,7 +151,6 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
     now.last = t;
     now.film?.(t, now, delta);
     if (clock.time >= stage.end) finish(now);
-    return passed;
   }
 
   return {
@@ -152,6 +160,7 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
     async load({ onProgress } = {}) {
       const missing = await store.loadLight(onProgress);
       if (missing.length === LIKELY.length) throw new Error('No model could be loaded.');
+      show.warm();
       return { missing };
     },
 
@@ -198,6 +207,7 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
 
     playCapture({ attacker, victim, to, promotion = null }) {
       finish();
+      show.calm = calm();
       const from = place(attacker.square);
       const at = place(victim.square);
       const goal = place(to);
@@ -206,10 +216,13 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
       const clocks = { attacker: () => crowd.clockOf(attacker.object), victim: () => crowd.clockOf(victim.object) };
       const rest = others([attacker.object, victim.object]);
       let sunk = [];
+      const stood = new Map(rest.map(({ object }) => [object, object.quaternion.clone()]));
       const restore = () => {
         for (const { object } of sunk) object.position.y = 0;
+        for (const [object, turn] of stood) object.quaternion.copy(turn);
         lens.stop();
         show.clear();
+        if (one.fighter.body) one.fighter.body.loose = null; // the ring is on the staff again
         two.fighter.restore();
         if (two.object) { // the victim is gone; core takes its piece away now
           two.fighter.group.removeFromParent();
@@ -219,16 +232,16 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
         if (promotion) show.crown(attacker.color, goal);
       };
       try {
-        const stage = sceneFor({ attacker: one.fighter, victim: two.fighter, from, at, to: goal, clocks, fast });
+        const stage = sceneFor({ attacker: one.fighter, victim: two.fighter, from, at, to: goal, clocks, fast, meteor: show.meteors[one.fighter.army] });
         stage.from0 = from;
         stage.at0 = at;
         one.fighter.settle(24);
         two.fighter.settle(24);
         const near = rest.map(({ type, object }) => ({ type, object, x: object.position.x, z: object.position.z, h: HEIGHT[type] }));
         const hidden = lens.start(stage, near);
-        sunk = near.filter((piece) => hidden.includes(piece) || inTheWay(piece, from, at, goal, attacker.type));
+        sunk = near.filter((piece) => hidden.includes(piece) || inTheWay(piece, from, at, goal, attacker.type) || stage.crosses?.(piece));
         const length = new Clock(fast ? [] : stage.slow).duration(stage.end) / (stage.rate ?? 1);
-        const rate = (stage.rate ?? 1) * (fast ? Math.max(1, length / FAST.capture) : 1);
+        const rate = (stage.rate ?? 1) * (fast ? Math.max(1, length / (stage.quick ?? FAST.capture)) : 1);
         return perform({
           stage, bodies: [one, two], rate, finish: restore,
           film(t, now, delta) {
@@ -236,7 +249,14 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
             const hurry = fast ? 2.4 : 1;
             const down = Math.min(smooth(now.seen * hurry / SINK), smooth(left * hurry / SINK));
             for (const { object, h } of sunk) object.position.y = -Math.min(DEEP, h + 0.15) * down;
-            lens.film(t, now.seen * hurry, left * hurry, delta, show.shake);
+            if (stage.tremble) {
+              for (const piece of near) {
+                const move = stage.tremble(piece, t);
+                piece.object.quaternion.copy(stood.get(piece.object));
+                if (move) piece.object.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(move.way.z, 0, -move.way.x), move.tip * (show.calm ? 0.4 : 1)));
+              }
+            }
+            lens.film(t, now.seen * hurry, left * hurry, delta, show.shake * (show.calm ? 0.25 : 1));
           },
         });
       } catch (error) {
@@ -260,30 +280,29 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
       crowd.rate = next.idle ?? 30;
       store.keep = next.keep ?? 4;
       store.setSize(next.size ?? 2048);
-      show.effects.setLevel(next);
+      show.setLevel(next);
       store.tidy();
     },
 
     /** Point sprites are sized in pixels. */
     resize(pixelHeight) {
-      show.effects.resize(pixelHeight);
+      show.resize(pixelHeight);
     },
 
     update(delta) {
       if (disposed) return;
       crowd.update(delta);
-      let passed = 0;
       if (act) {
         const now = act;
         try {
-          passed = step(now, delta);
+          step(now, delta);
         } catch (error) {
           console.error('A scene broke off:', error);
           finish(now);
         }
       }
       linger(delta);
-      show.update(delta, passed);
+      show.update(delta);
     },
 
     /** 'wp', 'bk' … for a piece made here. */
@@ -301,9 +320,9 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
       return Boolean(act);
     },
 
-    /** Where the scene that is on is, in its own seconds: { t, hit, end }, or null. */
+    /** Where the scene that is on is, in its own seconds: { t, hit, end, cast }, or null. */
     get moment() {
-      return act && { t: act.last, hit: act.stage.hit, end: act.stage.end };
+      return act && { t: act.last, hit: act.stage.hit, end: act.stage.end, cast: act.stage.cast };
     },
 
     dispose() {

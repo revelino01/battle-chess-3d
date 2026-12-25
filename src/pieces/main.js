@@ -1,4 +1,4 @@
-import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import { Box3, MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { failed } from '../models/notice.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSound } from '../core/sound.js';
@@ -57,6 +57,7 @@ class Page {
     this.camera.fov = aspect < 0.8 ? 46 : 34;
     this.camera.updateProjectionMatrix();
     this.effects.resize(h * ratio);
+    this.show.resize(h * ratio);
     if (this.view) this.frame();
   }
 
@@ -114,6 +115,7 @@ class Page {
     }
     this.library.tidy(new Set(models.map((m) => m.mesh)));
     this.arena.mood(view === 'piece' ? army : null);
+    if (view === 'piece' && rank === 'bishop') this.show.prepare(army);
     // Small and far away, dark armour needs more light to be told apart.
     this.picture.renderer.toneMappingExposure = { piece: 1.05, lineup: 1.25, board: 1.45 }[view];
     this.scene.fog.density = view === 'piece' ? 0.040 : 0.012; // these views stand far back
@@ -151,8 +153,44 @@ class Page {
     this.frame();
   }
 
+  /** Step back while the sky opens over a bishop, and forward again; whoever turns the view keeps his angle. */
+  #widen() {
+    const { camera, controls } = this;
+    this.#narrow();
+    const sky = this.view === 'piece' ? this.show.sky : null;
+    if (!sky || sky.share <= 0) return;
+    const up = Math.tan(MathUtils.degToRad(camera.fov / 2));
+    const back = camera.position.clone().sub(controls.target);
+    const [actor] = this.actors;
+    // The piece, the square and the circle, seen from here; below them is room for the buttons.
+    const spots = [actor.world(0, -1.2, 0), sky.target.clone().setY(sky.target.y - 1.2), actor.world(0, 2, 0), sky.target.clone(), sky.gate.clone().setY(sky.gate.y + 1.5), sky.gate.clone().setX(sky.gate.x + 1.9), sky.gate.clone().setX(sky.gate.x - 1.9)];
+    const middle = new Box3().setFromPoints(spots).getCenter(new Vector3());
+    const way = back.clone().normalize();
+    const right = new Vector3().crossVectors(new Vector3(0, 1, 0), way).normalize();
+    const over = new Vector3().crossVectors(way, right);
+    let far = back.length();
+    for (const spot of spots) {
+      const d = spot.sub(middle);
+      far = Math.max(far, d.dot(way) + 1.10 * Math.max(Math.abs(d.dot(right)) / (up * camera.aspect), Math.abs(d.dot(over)) / up));
+    }
+    const target = middle.sub(controls.target).multiplyScalar(sky.share);
+    const move = target.clone().addScaledVector(way, (far - back.length()) * sky.share);
+    controls.target.add(target);
+    camera.position.add(move);
+    camera.updateMatrixWorld();
+    this.wider = { target, move };
+  }
+
+  #narrow() {
+    if (!this.wider) return;
+    this.controls.target.sub(this.wider.target);
+    this.camera.position.sub(this.wider.move);
+    this.wider = null;
+  }
+
   /** Fit what is on stage into the window. */
   frame() {
+    this.wider = null;
     const { camera, controls } = this;
     const up = Math.tan(MathUtils.degToRad(camera.fov / 2));
     const fit = (wide, high) => Math.max(wide / (2 * up * camera.aspect), high / (2 * up));
@@ -194,6 +232,7 @@ class Page {
   }
 
   step(delta) {
+    this.#narrow();
     this.seen += delta;
     this.arena.update(this.seen);
     for (const actor of this.actors) {
@@ -214,6 +253,7 @@ class Page {
     this.board?.update(delta);
     this.effects.update(delta);
     this.controls.update();
+    this.#widen();
   }
 
   draw() {

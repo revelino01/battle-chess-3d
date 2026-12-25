@@ -52,6 +52,7 @@ export class Pawn {
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.spin = 0; // of the ring that floats over a staff
+    this.loose = null; // where that ring is in the world while it is away: { at, turn, size }
     this.p = Object.fromEntries(Object.keys(this.bones).map((n) => [n, this.rest[n].clone()]));
     this.q = Object.fromEntries(Object.keys(this.bones).map((n) => [n, Q()]));
     this.#measure();
@@ -246,6 +247,18 @@ export class Pawn {
     const turn = Q().setFromAxisAngle(along, RING_YAW + 0.22 * Math.sin(this.spin * 0.6)).multiply(wheel);
     this.#place('ring', turn.premultiply(this.q.weapon));
     this.p.ring.addScaledVector(V().copy(along).applyQuaternion(this.q.weapon), 0.012 * Math.sin(this.spin * 0.9));
+    this.held = { at: this.p.ring.clone(), turn: this.q.ring.clone(), face: V().copy(along).cross(ahead).normalize() };
+  }
+
+  /**
+   * Where the staff holds its ring, or would hold it, in the world: { at, turn, scale }, and
+   * `face`, the way it looks before it is turned. Null without a ring.
+   */
+  get ring() {
+    if (!this.held) return null;
+    const { group, held } = this;
+    group.updateMatrixWorld(true);
+    return { at: held.at.clone().applyMatrix4(group.matrixWorld), turn: group.quaternion.clone().multiply(held.turn), scale: group.scale.x, face: held.face };
   }
 
   /** Splinters that float behind the shoulders: they follow, but stay more upright. size: 1, or less when they go out. */
@@ -326,6 +339,14 @@ export class Pawn {
 
   #write() {
     const back = Q();
+    if (this.bones.ring) {
+      const { loose, group } = this;
+      this.bones.ring.scale.setScalar(loose?.size ?? 1);
+      if (loose) {
+        this.p.ring.copy(group.worldToLocal(loose.at.clone()));
+        this.q.ring.copy(group.quaternion).invert().multiply(loose.turn);
+      }
+    }
     for (const [name, bone] of Object.entries(this.bones)) {
       const parent = bone.parent.isBone ? bone.parent.name : null;
       if (!parent) {

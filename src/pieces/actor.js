@@ -94,7 +94,7 @@ export class Actor {
     this.now = next;
     // The ring over a staff races while a spell is cast, and stops with its owner.
     const { action, time } = this;
-    this.body.spin += delta * (action === 'attack' ? 1.4 + 9 * Math.exp(-(((time - 1.35) / 0.55) ** 2)) : action === 'death' ? Math.max(0, 1.4 - time) : 1.4);
+    this.body.spin += delta * (action === 'attack' ? 1.4 + 9 * Math.exp(-(((time - 0.80) / 0.45) ** 2)) : action === 'death' ? Math.max(0, 1.4 - time) : 1.4);
     if (this.action === 'walk') {
       this.was.copy(this.group.matrixWorld);
       this.travel += motions.walk.speed * delta;

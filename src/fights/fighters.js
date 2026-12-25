@@ -3,6 +3,7 @@
 import { Group, Matrix4, Quaternion, Vector3 } from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { ACTS } from '../beasts/acts.js';
+import { resting } from '../beasts/flight.js';
 import { thrown } from '../beasts/joust.js';
 import { dress as dressBeast, fading } from '../beasts/look.js';
 import { SQUARE } from '../beasts/rig.js';
@@ -221,9 +222,25 @@ export class Human extends Fighter {
     return full(death.at(Math.min(after * rate, death.end)));
   }
 
-  vanish(k) {
-    this.body.fade(clamp01(k));
+  vanish(k, foreign = 0) {
+    this.body.fade(clamp01(k), foreign);
     this.group.visible = k < 1;
+  }
+
+  /** It leans back and looks up at what is coming; `k` 0..1. */
+  dread(clock, k) {
+    const p = this.idlePose(clock);
+    p.head = [mix(p.head[0], -0.72, k), p.head[1] * (1 - k), p.head[2]];
+    p.chest = [p.chest[0] - 0.24 * k, p.chest[1], p.chest[2]];
+    p.shield = [p.shield[0], p.shield[1] + 0.26 * k, p.shield[2] + 0.08 * k];
+    return p;
+  }
+
+  /** A meteor: frozen or charred through in a moment, still for as long as `breaks`, then gone. `clock` is when it was hit. */
+  smite(after, { breaks, pace = 1 }, clock) {
+    this.set(this.dread(clock, 1));
+    this.body.mark(this.group.position.clone().setY(this.tall * 0.55), 0.10 + 1.75 * smooth(after / (0.15 * pace)));
+    this.vanish((after - breaks) / ((this.army === 'volcano' ? 0.22 : 0.50) * pace), 1);
   }
 
   /** Thrown out of the saddle's way by a lance: `way` is the direction of the blow. */
@@ -263,6 +280,7 @@ export class Human extends Fighter {
   }
 
   restore() {
+    this.body.loose = null;
     this.body.mark(null, 0);
     this.body.fade(0);
     this.haste = 1.4;
@@ -366,6 +384,24 @@ export class Knight extends Beast {
     this.group.visible = fate.gone < 1;
   }
 
+  /** The horse shies and both look up. */
+  dread(clock, k) {
+    const { rig } = this;
+    const o = this.kind.standing(rig, clock);
+    o.rear = 0.42 * k;
+    for (const l of ['fl', 'fr']) o.hooves[l] = { ...o.hooves[l], tuck: 0.8 * smooth(k * 2) };
+    o.neck = { bend: -0.22 * k, turn: 0.10 * k };
+    o.rider = { lean: -0.16 * k, look: new Vector3(0, 2.2 + 3.4 * k, 3) };
+    rig.pose(o);
+  }
+
+  smite(after, { breaks, pace = 1 }, clock) {
+    this.dread(clock, 1);
+    const gone = clamp01((after - breaks) / ((this.army === 'volcano' ? 0.26 : 0.52) * pace));
+    this.rig.fate({ stiff: smooth(after / (0.13 * pace)), gone, foreign: 1 });
+    this.group.visible = gone < 1;
+  }
+
   /** Bowled over: it rears and is thrown back while it turns to ice or ash. */
   flung(after, way, clock, power = 1) {
     const { rig } = this;
@@ -426,6 +462,21 @@ export class Rook extends Beast {
     const fate = kind.die(rig, Math.min(after * 1.75, kind.dying.end));
     rig.fate(fate);
     this.#sink((after - 1.45) / 0.5);
+  }
+
+  /** The dragon lifts its head and roars at the sky. */
+  dread(clock, k) {
+    this.rig.pose({ ...resting(clock), nod: -0.55 * k, jaw: 0.9 * k });
+  }
+
+  /** The beast and its tower, both. */
+  smite(after, { breaks, pace = 1 }, clock) {
+    const { rig } = this;
+    this.dread(clock, 1);
+    const s = (after - breaks) / pace;
+    if (s > 0) rig.crumble(s * 1.9);
+    rig.fate({ stiff: smooth(after / (0.13 * pace)), gone: clamp01((s - 0.10) / 0.42), foreign: 1 });
+    this.#sink((s - 0.40) / 0.34);
   }
 
   /** The tower bursts at once. */
@@ -495,6 +546,12 @@ export class Shape {
   flung(after, way) {
     this.die(after * 1.6);
     this.group.position.copy(this.from).addScaledVector(way, 1.6 * smooth(after / 0.7));
+  }
+
+  dread() {}
+
+  smite(after, { breaks, pace = 1 }) {
+    this.die(Math.max(0, after - breaks) * 1.6 / pace);
   }
 
   crushed(room) {

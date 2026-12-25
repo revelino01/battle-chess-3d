@@ -32,21 +32,25 @@ export class FightCamera {
     proxy.aspect = camera.aspect;
     view.tallest = Math.tan(proxy.fov / 2 / deg);
     view.widest = view.tallest * proxy.aspect;
-    const samples = [];
     const step = Math.max(0.12, scene.end / 26);
-    for (let t = 0; t <= scene.end + step / 2; t += step) samples.push({ t, points: scene.spots(Math.min(t, scene.end)).flatMap(corners) });
-    this.samples = samples;
+    const sample = () => {
+      this.samples = [];
+      for (let t = 0; t <= scene.end + step / 2; t += step) this.samples.push({ t, points: scene.spots(Math.min(t, scene.end)).flatMap(corners) });
+    };
+    sample();
 
     const line = scene.at0.clone().sub(scene.from0).setY(0);
     const along = Math.atan2(line.x, line.z);
     const player = Math.atan2(camera.position.x, camera.position.z);
     const narrow = proxy.aspect < 0.8;
     // On a narrow screen the camera looks more along the fight, so both stay large.
-    const turns = narrow ? [35, 50, 145, 130] : [62, 80, 100, 118];
+    const { turns, lifts, margin, least } = {
+      turns: narrow ? [35, 50, 145, 130] : [62, 80, 100, 118], lifts: narrow ? [30, 38] : [20, 29], margin: narrow ? 0.80 : 0.70, least: 2.3, ...scene.view?.(narrow),
+    };
     let best = null;
     for (const side of [1, -1]) {
       for (const a of turns) {
-        for (const lift of narrow ? [30, 38] : [20, 29]) {
+        for (const lift of lifts) {
           const angle = along + side * a / deg;
           const back = new Vector3(Math.sin(angle) * Math.cos(lift / deg), Math.sin(lift / deg), Math.cos(angle) * Math.cos(lift / deg));
           const hidden = this.#hiding(back, pieces).length;
@@ -58,7 +62,11 @@ export class FightCamera {
     }
     const { angle, lift, side } = best;
     const drift = side * 9;
-    view.plan(samples, [{ t: 0, v: [angle * deg - drift, lift + 3] }, { t: scene.hit, v: [angle * deg, lift] }, { t: Math.max(scene.hit + 0.5, scene.end), v: [angle * deg + drift * 0.6, lift + 3] }], { margin: narrow ? 0.80 : 0.70, least: 2.3 });
+    if (scene.aim) { // what comes out of the sky comes from where this camera sees it best
+      scene.aim(angle, narrow);
+      sample();
+    }
+    view.plan(this.samples, [{ t: 0, v: [angle * deg - drift, lift + 3] }, { t: scene.hit, v: [angle * deg, lift] }, { t: Math.max(scene.hit + 0.5, scene.end), v: [angle * deg + drift * 0.6, lift + 3] }], { margin, least });
     this.hiders = [...new Set([...this.#hiding(best.back, pieces), ...this.#covering(scene, pieces)])];
     return this.hiders;
   }
@@ -103,6 +111,8 @@ export class FightCamera {
         if (found.has(piece)) continue;
         const p = frame({ x: piece.x, z: piece.z, h: piece.h, r: 0.24 });
         if (!p) continue;
+        // In a scene with a wide view, nobody may stand large in front of the lens.
+        if (scene.view && p.high - p.low > 1.15 && p.left < 1 && p.right > -1) { found.add(piece); continue; }
         for (const f of fighters) {
           const w = Math.min(p.right, f.right) - Math.max(p.left, f.left);
           const h = Math.min(p.high, f.high) - Math.max(p.low, f.low);

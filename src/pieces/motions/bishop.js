@@ -47,28 +47,38 @@ const walk = makeWalk({
 });
 
 const RAISED = { gripL: [-0.20, 0, 1], open: [0, 0] };
+/** The staff stands on the ground, the right hand holds it there. */
+const PLANTED = { sword: [-0.21, FOOT + 0.01, 0.55], blade: [-0.05, 1, 0.05], edge: [0.35, 0, 0.94] };
+/** When the staff hits the ground. pieces/meteor.js counts from there: it lands 1.80 seconds later. */
+export const CAST = 0.98;
 const attack = new Clip({
   keys: [
     pose(0, VIGIL),
     // The free hand draws something up out of the ground.
-    pose(0.40, VIGIL, { hips: [-0.02, 0.925, -0.05], hipsTurn: [10, -6, 0], chest: [32, -8, 0], head: [16, 0, 0], shield: [0.22, 0.80, 0.44], face: [-0.30, 0.30, 0.90], top: [0.6, 0.7, 0.1] }),
-    pose(0.84, VIGIL, { ...RAISED, hips: [-0.02, 0.955, -0.08], hipsTurn: [2, -14, 0], chest: [10, -20, 0], head: [2, 6, 0], sword: [-0.19, 1.22, 0.40], blade: [-0.12, 0.98, -0.10], edge: [0.2, 0.2, 0.96] }),
-    pose(1.22, VIGIL, { ...RAISED, hips: [-0.02, 0.985, -0.10], hipsTurn: [-4, -14, 0], chest: [-4, -18, 0], head: [-12, 8, 0], sword: [-0.19, 1.48, 0.33], blade: [-0.14, 0.98, -0.08], edge: [0.35, 0.10, 0.93] }),
-    pose(1.36, VIGIL, { ...RAISED, hips: [-0.02, 0.988, -0.09], hipsTurn: [-4, -12, 0], chest: [-3, -16, 0], head: [-11, 8, 0], sword: [-0.18, 1.50, 0.35], blade: [-0.13, 0.98, -0.05], edge: [0.35, 0.08, 0.93] }),
-    // The staff comes down.
-    pose(1.56, VIGIL, { ...RAISED, hips: [0.02, 0.86, 0.16], hipsTurn: [12, -2, 0], chest: [34, -4, 0], head: [-4, 0, 0], sword: [-0.22, FOOT + 0.015, 0.56], blade: [-0.05, 1, 0.06], edge: [0.35, 0, 0.94] }, true),
-    // One hand holds it there, the other sends the cold or the fire ahead.
-    pose(1.82, VIGIL, { hips: [0.03, 0.85, 0.18], hipsTurn: [11, -12, 0], chest: [28, -24, 0], head: [-6, 0, 0], sword: [-0.22, FOOT + 0.01, 0.56], blade: [-0.05, 1, 0.05], shield: [0.15, 1.26, 0.78], face: [0.02, 0.62, 0.78], top: [-0.15, 0.75, -0.60], gripL: [-0.20, 0, 0], open: [1, 0] }, true),
-    pose(2.50, VIGIL, { hips: [0.03, 0.87, 0.16], hipsTurn: [9, -12, 0], chest: [22, -24, 0], head: [-10, 0, 0], sword: [-0.22, FOOT + 0.01, 0.56], blade: [-0.05, 1, 0.04], shield: [0.15, 1.40, 0.76], face: [0.02, 0.72, 0.68], top: [-0.15, 0.65, -0.70], gripL: [-0.20, 0, 0], open: [1, 0] }),
-    pose(2.95, VIGIL, { hips: [0.0, 0.920, 0.06], hipsTurn: [8, -2, 0], chest: [25, -6, 0], head: [4, 0, 0], sword: [-0.34, FOOT + 0.08, 0.46], blade: [-0.03, 1, 0.02], shield: [0.20, 1.08, 0.50], face: [-0.30, 0.30, 0.85], top: [0.1, 0.9, -0.2], gripL: [-0.20, 0, 0] }),
-    pose(3.45, VIGIL),
+    pose(0.24, VIGIL, { hips: [-0.02, 0.925, -0.05], hipsTurn: [10, -6, 0], chest: [32, -8, 0], head: [16, 0, 0], shield: [0.22, 0.80, 0.44], face: [-0.30, 0.30, 0.90], top: [0.6, 0.7, 0.1] }),
+    pose(0.52, VIGIL, { ...RAISED, hips: [-0.02, 0.955, -0.08], hipsTurn: [2, -14, 0], chest: [10, -20, 0], head: [2, 6, 0], sword: [-0.19, 1.22, 0.40], blade: [-0.12, 0.98, -0.10], edge: [0.2, 0.2, 0.96] }),
+    pose(0.76, VIGIL, { ...RAISED, hips: [-0.02, 0.985, -0.10], hipsTurn: [-4, -14, 0], chest: [-4, -18, 0], head: [-12, 8, 0], sword: [-0.19, 1.46, 0.34], blade: [-0.14, 0.98, -0.08], edge: [0.35, 0.10, 0.93] }),
+    // The staff comes down, and its ring lets go.
+    pose(CAST, VIGIL, { ...RAISED, hips: [0.02, 0.86, 0.16], hipsTurn: [12, -2, 0], chest: [34, -4, 0], head: [-4, 0, 0], sword: [-0.21, FOOT + 0.015, 0.55], blade: [-0.05, 1, 0.06], edge: [0.35, 0, 0.94] }, true),
+    // The open hand and the eyes follow the ring up.
+    pose(1.34, VIGIL, { ...PLANTED, hips: [0.02, 0.88, 0.12], hipsTurn: [6, -8, 0], chest: [10, -14, 0], head: [-20, 4, 0], shield: [0.30, 1.44, 0.46], face: [0.05, 0.85, 0.50], top: [0.10, 0.45, -0.85], gripL: [-0.20, 0, 0], open: [1, 0] }),
+    pose(1.92, VIGIL, { ...PLANTED, hips: [0.02, 0.90, 0.08], hipsTurn: [-1, -10, 0], chest: [-6, -14, 0], head: [-34, 4, 0], shield: [0.32, 1.72, 0.30], face: [0.05, 0.90, 0.40], top: [0.10, 0.35, -0.90], gripL: [-0.20, 0, 0], open: [1, 0] }),
+    pose(2.24, VIGIL, { ...PLANTED, hips: [0.02, 0.90, 0.05], hipsTurn: [-3, -4, 0], chest: [-9, -4, 0], head: [-36, 2, 0], shield: [0.34, 1.76, 0.16], face: [0.05, 0.85, 0.50], top: [0.10, 0.45, -0.88], gripL: [-0.20, 0, 0], open: [0.6, 0] }),
+    // He pulls it down.
+    pose(2.70, VIGIL, { ...PLANTED, hips: [0.03, 0.84, 0.19], hipsTurn: [12, -14, 0], chest: [30, -26, 0], head: [-6, 0, 0], shield: [0.14, 1.06, 0.76], face: [0.05, -0.35, 0.93], top: [-0.10, 0.92, 0.36], gripL: [-0.20, 0, 0], open: [0.9, 0] }, true),
+    // The shock: he leans into his staff.
+    pose(2.90, VIGIL, { ...PLANTED, hips: [0.02, 0.83, 0.10], hipsTurn: [10, -8, 0], chest: [38, -14, 0], head: [22, 2, 0], shield: [0.10, 1.16, 0.62], face: [-0.15, 0.10, 0.98], top: [-0.10, 0.99, -0.10], gripL: [-0.20, 0, 0], open: [0.8, 0] }),
+    // He looks up, and the ring comes home.
+    pose(3.30, VIGIL, { ...PLANTED, hips: [0.02, 0.88, 0.09], hipsTurn: [6, -4, 0], chest: [16, -8, 0], head: [-16, -6, 0], shield: [0.20, 1.10, 0.52], face: [-0.30, 0.30, 0.85], top: [0.1, 0.9, -0.2], gripL: [-0.20, 0, 0], open: [0.8, 0] }),
+    pose(3.74, VIGIL, { hips: [0.0, 0.920, 0.05], hipsTurn: [8, -2, 0], chest: [22, -5, 0], head: [2, 0, 0], sword: [-0.33, FOOT + 0.07, 0.46], blade: [-0.03, 1, 0.02], shield: [0.19, 1.04, 0.45], gripL: [-0.20, 0, 0] }),
+    pose(4.25, VIGIL),
   ],
   feet: {
-    left: { start: FEET.left, steps: [{ from: 1.30, to: 1.54, at: [0.13, 0.44, 0.08], lift: 0.07 }, { from: 2.60, to: 2.98, at: FEET.left, lift: 0.05 }] },
-    right: { start: FEET.right, steps: [{ from: 0.36, to: 0.68, at: [-0.15, -0.20, -0.50], lift: 0.04 }, { from: 3.00, to: 3.34, at: FEET.right, lift: 0.04 }] },
+    left: { start: FEET.left, steps: [{ from: 0.74, to: 0.96, at: [0.13, 0.44, 0.08], lift: 0.07 }, { from: 3.36, to: 3.74, at: FEET.left, lift: 0.05 }] },
+    right: { start: FEET.right, steps: [{ from: 0.22, to: 0.48, at: [-0.15, -0.20, -0.50], lift: 0.04 }, { from: 3.78, to: 4.12, at: FEET.right, lift: 0.04 }] },
   },
-  lead: { hips: 0.04, hipsTurn: 0.05, chest: 0.02 },
-  events: [{ t: 0.30, type: 'gather' }, { t: 1.42, type: 'swing', rate: 0.75 }, { t: 1.56, type: 'cast' }],
+  lead: { hips: 0.03, hipsTurn: 0.04, chest: 0.02 },
+  events: [{ t: 0.18, type: 'gather' }, { t: 0.82, type: 'swing', rate: 0.75 }, { t: CAST, type: 'cast' }],
 });
 
 // The staff slips away, and he goes down into his robe as if there were nobody in it.

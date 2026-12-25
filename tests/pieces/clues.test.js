@@ -3,7 +3,7 @@ import { Box3, Quaternion, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ARMIES, ROSTER } from '../../src/pieces/roster.js';
 import { KING, scaleOf } from '../../src/pieces/sizes.js';
-import { Spell } from '../../src/pieces/spells.js';
+import { Meteor, TIMES } from '../../src/pieces/meteor.js';
 import { load, play } from './load.js';
 
 /** The box round all that follows bones of this name, in the fighter's own metres. */
@@ -83,18 +83,24 @@ describe.each(ARMIES)('the %s royals', (army) => {
     expect(ahead(queen)).toBeLessThan(0.10);
   });
 
-  it('his spell leaves the ring and is on the ground when it arrives', () => {
-    const spell = new Spell(army);
-    const { ring } = bishop.body.p;
-    spell.start(bishop.group.matrixWorld, { from: ring, stretch: 0.6 });
-    spell.group.updateMatrixWorld(true);
-    const where = () => spell.wave.getWorldPosition(new Vector3());
-    expect(where().distanceTo(ring.clone().applyMatrix4(bishop.group.matrixWorld))).toBeLessThan(1e-3);
-    for (let i = 0; i < 33; i++) spell.update(1 / 60);
-    spell.group.updateMatrixWorld(true);
-    expect(spell.wave.position.y).toBeLessThan(0.2);
-    expect(where().distanceTo(spell.point(1))).toBeLessThan(0.15);
-    for (let i = 0; i < 200; i++) spell.update(1 / 60);
-    expect(spell.group.visible).toBe(false);
+  it('his ring leaves the staff, becomes the rim of a circle in the sky and comes home', () => {
+    const meteor = new Meteor(army);
+    const { body } = bishop;
+    const { rise, breach, home, gone } = TIMES.full;
+    play(bishop, 'idle', 1, () => {});
+    const { ring } = body;
+    const target = new Vector3(0, 0, 3);
+    meteor.start({ target, way: new Vector3(1, 0, 1) });
+    expect(meteor.show(rise[0], ring).at.distanceTo(ring.at)).toBeLessThan(1e-3);
+    const away = meteor.show(breach, ring);
+    expect(away.at.distanceTo(meteor.gate)).toBeLessThan(1e-3);
+    expect(away.size).toBeGreaterThan(3);
+    const back = meteor.show(home[1] - 1e-4, ring);
+    expect(back.at.distanceTo(ring.at)).toBeLessThan(0.02);
+    expect(back.size).toBeCloseTo(1, 1);
+    expect(meteor.show(home[1], ring)).toBeNull();
+    meteor.show(gone, ring);
+    expect(meteor.group.visible).toBe(false);
+    meteor.dispose();
   });
 });

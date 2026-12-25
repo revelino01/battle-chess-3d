@@ -4,7 +4,7 @@ import { ACTS } from '../beasts/acts.js';
 import { Effects } from '../beasts/effects.js';
 import { TINT, Trail } from '../duel/effects.js';
 import { ARMY } from '../models/store.js';
-import { Spell } from '../pieces/spells.js';
+import { Meteor } from '../pieces/meteor.js';
 
 const warmth = (army) => (army === 'volcano' ? 1 : 0.1);
 
@@ -17,10 +17,30 @@ export class Show {
     for (const w of this.effects.weather) { w.rotation.y = Math.PI / 2; w.scale.set(1.35, 1.3, 1.7); }
     this.trails = [new Trail(TINT.ice.trail), new Trail(TINT.volcano.trail), new Trail(TINT.ice.trail, 14), new Trail(TINT.volcano.trail, 14)];
     for (const trail of this.trails) scene.add(trail.mesh);
-    this.spells = { ice: new Spell('ice'), volcano: new Spell('volcano') };
-    for (const spell of Object.values(this.spells)) scene.add(spell.group);
+    // Both are built once and used again for every capture by a bishop.
+    this.meteors = { ice: new Meteor('ice'), volcano: new Meteor('volcano') };
+    for (const meteor of Object.values(this.meteors)) scene.add(meteor.group);
+    this.calm = false; // the system asks for less movement
+    this.setLevel(level);
     this.shake = 0;
     this.time = 0;
+  }
+
+  setLevel(level) {
+    this.level = level;
+    this.effects.setLevel(level);
+    for (const meteor of Object.values(this.meteors)) meteor.particles = level.particles;
+    this.warm(); // another level draws with other shaders
+  }
+
+  resize(pixels) {
+    this.effects.resize(pixels);
+    for (const meteor of Object.values(this.meteors)) meteor.resize(pixels);
+  }
+
+  warm() {
+    this.effects.warm();
+    for (const meteor of Object.values(this.meteors)) meteor.warm();
   }
 
   play(name, volume = 1, rate = 1) {
@@ -82,7 +102,34 @@ export class Show {
         this.play('heavy', 1, 0.62);
         break;
       case 'gather': this.play('magic', 0.45, sharp * 0.75); break;
-      case 'cast': this.#cast(scene, event.length); break;
+      case 'summon':
+        effects.cloud(attacker.body.blade(0).setY(0.03), 9, { speed: 0.9, size: 0.30, thick: 0.35, life: 0.8, wide: 0.06, warm: warmth(by) });
+        effects.burst(effects.sparks[by], attacker.body.ring.at, 24, 1.3, { size: 0.008, life: 0.5, gravity: -1.0, drag: 1.8, stretch: 0.8 }, { up: 1.0, wide: 0.12 });
+        this.shake = Math.max(this.shake, 0.014);
+        this.play('heavy', 0.75, by === 'ice' ? 0.95 : 0.7);
+        this.play('magic', 0.6, by === 'ice' ? 1.0 : 0.62);
+        this.play('rumble', by === 'ice' ? 0.75 : 1, event.quick ? 2.6 : by === 'ice' ? 1.08 : 0.96);
+        break;
+      case 'seal': this.play('magic', 0.5, by === 'ice' ? 1.35 : 0.5); break;
+      case 'breach':
+        this.play(by === 'ice' ? 'blast' : 'heavy', 0.55, by === 'ice' ? 1.5 : 0.5);
+        this.play('swing', 0.9, by === 'ice' ? 0.75 : 0.45);
+        break;
+      case 'meteor': this.#lands(by, on, at); break;
+      case 'shatter': {
+        const cold = by === 'ice';
+        // It broke as ice or ash, so nothing in its own colours flies.
+        if (cold) effects.burst(effects.shards.ice, at, 90, 2.9, { size: 0.027, life: 0.95, gravity: 7, drag: 0.8 }, { up: 0.6, wide: 0.20 });
+        else effects.burst(effects.sparks.volcano, at, 26, 1.0, { size: 0.008, life: 0.9, gravity: 1.2, drag: 1.4 }, { up: 0.5, wide: 0.20 });
+        this.shake = Math.max(this.shake, cold ? 0.012 : 0.004);
+        this.play(cold ? 'blast' : 'fall', cold ? 0.9 : 0.6, cold ? 1.3 : 0.7);
+        this.play(cold ? 'clash' : 'swing', 0.45, cold ? 1.5 : 0.4);
+        break;
+      }
+      case 'home':
+        if (at) effects.burst(effects.sparks[by], at, 14, 0.8, { size: 0.007, life: 0.4, gravity: 1, drag: 2 }, { up: 0.3, wide: 0.10 });
+        this.play('select', 0.7, by === 'ice' ? 1.2 : 0.7);
+        break;
       case 'fall':
         effects.cloud(at.clone().setY(0.03), 9, { speed: 0.8, size: 0.32, thick: 0.35, life: 0.9, wide: 0.12, warm: warmth(on) });
         this.play('fall', 0.8, on === 'ice' ? 1 : 0.85);
@@ -123,21 +170,35 @@ export class Show {
     }
   }
 
-  #sounds(kind, what, slow) {
-    for (const [name, o] of ACTS[kind].sounds[what] ?? []) this.play(name, o.volume, o.rate * (slow < 0.6 ? 0.8 : 1));
+  /** The meteor has struck: what the ground and the air answer. */
+  #lands(by, on, at) {
+    const { effects } = this;
+    const cold = by === 'ice';
+    if (cold) {
+      // Hard and dry: everything flies low and far.
+      effects.burst(effects.shards.ice, at, 90, 4.2, { size: 0.034, life: 1.1, gravity: 8, drag: 0.8 }, { up: 0.45, wide: 0.24 });
+      effects.cloud(at, 16, { speed: 3.4, size: 0.62, thick: 0.40, life: 1.0, wide: 0.30, warm: 0 });
+    } else {
+      // Heavy: smoke rolls out, stones go up.
+      effects.burst(effects.rubble.volcano, at, 46, 3.4, { size: 0.036, life: 1.5, gravity: 7, drag: 0.6 }, { up: 1.3, wide: 0.26 });
+      effects.cloud(at, 24, { speed: 3.0, size: 0.70, thick: 0.55, life: 1.2, wide: 0.42, warm: 1 });
+    }
+    effects.shock(by, at, cold ? 1.7 : 2.1, 0.24);
+    this.glow(at.clone().add(new Vector3(0, 0.5, 0.4)), by, cold ? 5 : 8);
+    this.shake = Math.max(this.shake, cold ? 0.042 : 0.060);
+    this.play('impact', cold ? 0.85 : 1, cold ? 1.22 : 0.9);
+    this.play('blast', cold ? 0.9 : 0.4, cold ? 0.85 : 0.5);
+    this.play(cold ? 'clash' : 'heavy', cold ? 0.5 : 0.9, cold ? 1.3 : 0.55);
   }
 
-  /** A ring of light leaves the runes; ice or fire follows it over the ground and ends exactly under the victim. */
-  #cast({ attacker }, length) {
-    const { army, group } = attacker;
-    const spell = this.spells[army];
-    const { ring } = attacker.body.p;
-    spell.start(group.matrixWorld, { from: ring, stretch: length / 3.0 / group.matrixWorld.getMaxScaleOnAxis() });
-    if (ring) this.effects.burst(this.effects.sparks[army], ring.clone().applyMatrix4(group.matrixWorld), 26, 1.6, { size: 0.008, life: 0.5, gravity: 1.5, drag: 1.8, stretch: 0.8 }, { up: 0.2, wide: 0.12 });
-    this.effects.cloud(spell.point(-0.1), 9, { speed: 0.9, size: 0.30, thick: 0.35, life: 0.8, wide: 0.06, warm: warmth(army) });
-    this.shake = Math.max(this.shake, 0.012);
-    this.play('heavy', 0.7, army === 'ice' ? 0.95 : 0.7);
-    this.play(army === 'ice' ? 'magic' : 'blast', 0.8, 0.9);
+  /** Light from the spell. The lamp is always there, so nothing has to be compiled; Low does without it. */
+  glow(at, army, power) {
+    if (!this.level.light) return;
+    this.effects.light(at, TINT[army].flash, power * (this.calm ? 0.3 : 1));
+  }
+
+  #sounds(kind, what, slow) {
+    for (const [name, o] of ACTS[kind].sounds[what] ?? []) this.play(name, o.volume, o.rate * (slow < 0.6 ? 0.8 : 1));
   }
 
   /** A pawn becomes something greater. */
@@ -151,23 +212,34 @@ export class Show {
   }
 
   clear() {
-    for (const spell of Object.values(this.spells)) spell.stop();
+    for (const meteor of Object.values(this.meteors)) meteor.stop();
+    try {
+      for (const name of ['rumble', 'impact']) this.sound.stop?.(name);
+    } catch { /* silence will come by itself */ }
     this.effects.clear();
     for (const trail of this.trails) trail.clear();
     this.shake = 0;
   }
 
-  update(delta, fight = delta) {
+  update(delta) {
     this.time += delta;
     this.effects.update(delta);
-    for (const spell of Object.values(this.spells)) spell.update(fight * 1.55);
+    for (const [army, meteor] of Object.entries(this.meteors)) {
+      meteor.update();
+      const { time, times } = meteor;
+      // It lights what it flies over.
+      if (time === null || time < times.breach || time > times.hit) continue;
+      const at = meteor.point(time);
+      this.glow(at.add(new Vector3(0, 0.3, 0)), army, 4 * Math.max(0, 1 - at.y / 3.2));
+    }
     this.shake *= Math.exp(-7 * delta);
   }
 
   dispose() {
     this.clear();
     const drop = (object) => object.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); o.dispose?.(); });
-    for (const object of [this.effects.group, ...this.trails.map((t) => t.mesh), ...Object.values(this.spells).map((s) => s.group)]) {
+    for (const meteor of Object.values(this.meteors)) meteor.dispose();
+    for (const object of [this.effects.group, ...this.trails.map((t) => t.mesh)]) {
       object.removeFromParent();
       drop(object);
     }

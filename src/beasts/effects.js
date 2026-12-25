@@ -74,6 +74,7 @@ export class Effects {
     };
     this.dust = new Dust(170);
     this.wave = this.#wave();
+    this.wave.frustumCulled = false; // see warm
     this.scar = this.#scar();
     this.flash = new PointLight(0xffffff, 0, 6, 1.7);
     this.bits = [this.sparks, this.rubble, this.shards].flatMap((x) => [x.ice, x.volcano]);
@@ -171,6 +172,21 @@ export class Effects {
     this.flash.intensity = power;
   }
 
+  /** Draw the wave for a few frames far below the board, so that the first real one does not stall. */
+  warm() {
+    if (this.waveAge < 0.75) return;
+    this.wave.position.y = -60;
+    this.warming = 3;
+  }
+
+  /** Pressure that runs out over the board, `wide` squares far. */
+  shock(army, at, wide, power = 0.55) {
+    this.wave.position.set(at.x, 0.02, at.z);
+    this.wave.scale.setScalar(wide);
+    this.wave.material.uniforms.uColor.value.set(TINT[army].flash).multiplyScalar(power);
+    this.waveAge = 0;
+  }
+
   /** Something very heavy lands. `other` is the army of what lay under it. */
   impact(army, other, at, power = 1) {
     const warm = army === 'volcano' ? 1 : 0.1;
@@ -180,10 +196,7 @@ export class Effects {
     this.burst(this.shards[other], at, 80, 3.6 * power, { size: 0.036, life: 1.6, gravity: 8, drag: 0.8 }, { up: 0.55, wide: 0.34 });
     this.burst(this.sparks[other], at, 70, 4.0 * power, { size: 0.010, life: 0.7, gravity: 6, drag: 1.8, stretch: 0.7 }, { up: 0.5, wide: 0.34 });
     this.burst(this.sparks[army], at, 40, 3.4 * power, { size: 0.010, life: 0.6, gravity: 6, drag: 1.8, stretch: 0.7 }, { up: 0.35, wide: 0.34 });
-    this.wave.position.set(at.x, 0.02, at.z);
-    this.wave.scale.setScalar(2.7 * power);
-    this.wave.material.uniforms.uColor.value.set(TINT[army].flash).multiplyScalar(0.55);
-    this.waveAge = 0;
+    this.shock(army, at, 2.7 * power);
     this.scar.position.set(at.x, 0.006, at.z);
     this.scar.rotation.y = this.random() * 6;
     this.scar.material.uniforms.uColor.value.set(TINT[army].trail).multiplyScalar(2.2);
@@ -208,7 +221,8 @@ export class Effects {
     this.dust.update(delta);
     this.flash.intensity *= Math.exp(-7 * delta);
     this.waveAge += delta;
-    this.wave.visible = this.waveAge < 0.75;
+    this.wave.visible = this.waveAge < 0.75 || this.warming > 0;
+    if (this.warming > 0) this.warming--;
     this.wave.material.uniforms.uAge.value = Math.min(1, this.waveAge / 0.75);
     this.scarAge += delta;
     this.scar.visible = this.scarAge < 9;

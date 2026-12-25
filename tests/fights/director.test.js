@@ -328,6 +328,6 @@ describe('sound', () => {
       loud.scene.remove(attacker.object, victim.object);
     }
     expect(played.size).toBeGreaterThan(4);
-    for (const name of played) expect(['step', 'swing', 'clash', 'hit', 'heavy', 'magic', 'blast', 'fall', 'move']).toContain(name);
+    for (const name of played) expect(['step', 'swing', 'clash', 'hit', 'heavy', 'magic', 'blast', 'fall', 'move', 'rumble', 'impact', 'select']).toContain(name);
   });
 });

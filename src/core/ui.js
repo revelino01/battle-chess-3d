@@ -59,11 +59,23 @@ export function createUI({
   onResetView,
   onTogglePieceSymbols,
   onRetryAI,
+  onRetryLoad,
+  onPlayWithShapes,
   onMenuOpenChange,
 }) {
-  const loadingBanner = document.getElementById('loading-banner');
-  const loadingText = document.getElementById('loading-text');
-  const loadingFill = document.getElementById('loading-fill');
+  const appRoot = document.getElementById('app');
+  const loadingScreen = document.getElementById('loading-screen');
+  const lsProgressbar = document.getElementById('ls-progressbar');
+  const lsFill = document.getElementById('ls-fill');
+  const lsStatus = document.getElementById('ls-status');
+  const lsTip = document.getElementById('ls-tip');
+  const lsAnnounce = document.getElementById('ls-announce');
+  const lsError = document.getElementById('ls-error');
+  const lsErrorText = document.getElementById('ls-error-text');
+  const lsRetry = document.getElementById('ls-retry');
+  const lsShapes = document.getElementById('ls-shapes');
+  const lsReload = document.getElementById('ls-reload');
+  const loadNotice = document.getElementById('load-notice');
   const sideToast = document.getElementById('side-toast');
 
   const panelTitle = document.getElementById('panel-title');
@@ -154,6 +166,16 @@ export function createUI({
   let menuTokenCounter = 0;
   let activeMenuToken = null;
   let toastTimer = null;
+  let loadingHideTimer = null;
+  let tipSwapTimer = null;
+  let lastTipText = lsTip?.textContent ?? '';
+  let lastAnnounceText = '';
+  let lastLoadingPhase = 'loading';
+  const reducedMotionMql = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null;
+
+  function prefersReducedMotion() {
+    return Boolean(reducedMotionMql?.matches);
+  }
 
   function isPhoneLayout() {
     if (phoneMql) return phoneMql.matches;
@@ -312,6 +334,9 @@ export function createUI({
   });
   btnMenuClose?.addEventListener('click', () => closeMenu());
   btnLastMove?.addEventListener('click', () => openMenu({ trigger: btnLastMove, focusMoves: true }));
+
+  lsRetry?.addEventListener('click', () => onRetryLoad?.());
+  lsShapes?.addEventListener('click', () => onPlayWithShapes?.());
 
   btnNewGame.addEventListener('click', () => {
     if (menuOpen) closeMenu({ restoreFocus: false });
@@ -564,18 +589,190 @@ export function createUI({
     }, START_TOAST_MS);
   }
 
-  /** progress: 0..1, or null to leave the bar as it is. */
-  function setLoading(visible, progress = null) {
-    loadingBanner.hidden = !visible;
-    if (progress !== null) {
-      loadingFill.style.transform = `scaleX(${progress})`;
-      loadingText.textContent = `Loading the armies… ${Math.round(progress * 100)}%`;
+  function clearLoadingTimers() {
+    if (loadingHideTimer !== null) {
+      window.clearTimeout(loadingHideTimer);
+      loadingHideTimer = null;
+    }
+    if (tipSwapTimer !== null) {
+      window.clearTimeout(tipSwapTimer);
+      tipSwapTimer = null;
+    }
+  }
+
+  function setAppInert(inert) {
+    if (!appRoot) return;
+    if (inert) {
+      appRoot.setAttribute('inert', '');
+      appRoot.inert = true;
+    } else {
+      appRoot.removeAttribute('inert');
+      appRoot.inert = false;
+    }
+  }
+
+  function updateTipText(nextTip) {
+    if (!lsTip || !nextTip || nextTip === lastTipText) return;
+    lastTipText = nextTip;
+    if (tipSwapTimer !== null) {
+      window.clearTimeout(tipSwapTimer);
+      tipSwapTimer = null;
+    }
+    if (prefersReducedMotion()) {
+      lsTip.classList.remove('is-swapping');
+      lsTip.textContent = nextTip;
+      return;
+    }
+    lsTip.classList.add('is-swapping');
+    tipSwapTimer = window.setTimeout(() => {
+      tipSwapTimer = null;
+      lsTip.textContent = nextTip;
+      lsTip.classList.remove('is-swapping');
+    }, 180);
+  }
+
+  function hideLoadingOverlay({ quiet = false } = {}) {
+    if (!loadingScreen) return;
+    clearLoadingTimers();
+    setAppInert(false);
+    loadingScreen.setAttribute('aria-busy', 'false');
+    loadingScreen.setAttribute('aria-hidden', 'true');
+
+    if (prefersReducedMotion()) {
+      loadingScreen.hidden = true;
+      loadingScreen.classList.remove('is-leaving', 'is-quiet-done', 'is-error', 'is-indeterminate', 'is-instant');
+      return;
+    }
+
+    loadingScreen.classList.remove('is-error', 'is-indeterminate');
+    loadingScreen.classList.toggle('is-quiet-done', quiet);
+    loadingScreen.classList.toggle('is-leaving', !quiet);
+
+    const finishHide = () => {
+      if (loadingHideTimer !== null) {
+        window.clearTimeout(loadingHideTimer);
+        loadingHideTimer = null;
+      }
+      loadingScreen.removeEventListener('transitionend', onTransitionEnd);
+      loadingScreen.hidden = true;
+      loadingScreen.classList.remove('is-leaving', 'is-quiet-done');
+    };
+    const onTransitionEnd = (event) => {
+      if (event.target === loadingScreen && event.propertyName === 'opacity') {
+        finishHide();
+      }
+    };
+    loadingScreen.addEventListener('transitionend', onTransitionEnd);
+    loadingHideTimer = window.setTimeout(finishHide, quiet ? 220 : 380);
+  }
+
+  function renderLoading(state) {
+    if (!loadingScreen || !state) return;
+    const prevPhase = lastLoadingPhase;
+    lastLoadingPhase = state.phase;
+
+    if (state.phase === 'dismissed') {
+      hideLoadingOverlay({ quiet: state.quietFinish });
+      return;
+    }
+
+    if (state.phase === 'ready') {
+      if (lsFill) {
+        lsFill.style.transform = 'scaleX(1)';
+      }
+      if (lsProgressbar) {
+        lsProgressbar.setAttribute('aria-valuenow', '100');
+        lsProgressbar.setAttribute('aria-valuetext', 'Ready');
+      }
+      if (lsStatus) lsStatus.textContent = 'Ready';
+      if (lsAnnounce && state.announce !== lastAnnounceText) {
+        lastAnnounceText = state.announce;
+        lsAnnounce.textContent = state.announce;
+      }
+      hideLoadingOverlay({ quiet: state.quietFinish });
+      return;
+    }
+
+    if (loadingHideTimer !== null) {
+      window.clearTimeout(loadingHideTimer);
+      loadingHideTimer = null;
+    }
+
+    loadingScreen.hidden = false;
+    loadingScreen.removeAttribute('aria-hidden');
+    loadingScreen.classList.remove('is-leaving', 'is-quiet-done');
+    setAppInert(true);
+
+    if (state.phase === 'error') {
+      loadingScreen.classList.remove('is-indeterminate');
+      loadingScreen.classList.add('is-error', 'is-instant');
+      loadingScreen.setAttribute('aria-busy', 'false');
+      if (lsError) lsError.hidden = false;
+      if (lsErrorText) lsErrorText.textContent = state.error?.message ?? state.statusText;
+      const isBootError = state.error?.kind === 'boot';
+      if (lsRetry) lsRetry.hidden = isBootError;
+      if (lsShapes) lsShapes.hidden = isBootError;
+      if (lsReload) lsReload.classList.toggle('ls-btn-primary', isBootError);
+      if (lsAnnounce && state.announce !== lastAnnounceText) {
+        lastAnnounceText = state.announce;
+        lsAnnounce.textContent = state.announce;
+      }
+      if (prevPhase !== 'error') {
+        const focusTarget = isBootError ? lsReload : lsRetry;
+        focusTarget?.focus();
+      }
+      return;
+    }
+
+    // loading or preparing
+    loadingScreen.classList.remove('is-error');
+    loadingScreen.setAttribute('aria-busy', 'true');
+    if (prevPhase === 'error') {
+      loadingScreen.classList.add('is-instant');
+    } else if (!state.revealed) {
+      loadingScreen.classList.remove('is-instant');
+    }
+    if (lsError) lsError.hidden = true;
+
+    loadingScreen.classList.toggle('is-indeterminate', state.indeterminate);
+    if (lsFill) {
+      if (state.indeterminate) {
+        lsFill.style.transform = '';
+      } else {
+        lsFill.style.transform = `scaleX(${Math.max(0, Math.min(1, state.progress))})`;
+      }
+    }
+    if (lsProgressbar) {
+      if (state.indeterminate) {
+        lsProgressbar.removeAttribute('aria-valuenow');
+        lsProgressbar.setAttribute('aria-valuetext', state.statusText);
+      } else {
+        lsProgressbar.setAttribute('aria-valuenow', String(state.percent));
+        lsProgressbar.setAttribute('aria-valuetext', `${state.statusText}, ${state.percent}%`);
+      }
+    }
+    if (lsStatus) {
+      lsStatus.textContent = state.indeterminate
+        ? state.statusText
+        : `${state.statusText} · ${state.percent}%`;
+    }
+    updateTipText(state.tip);
+    if (lsAnnounce && state.announce !== lastAnnounceText) {
+      lastAnnounceText = state.announce;
+      lsAnnounce.textContent = state.announce;
     }
   }
 
   /** Something could not be loaded; the game goes on, and a button loads the page again. */
   function showLoadError(text) {
-    failed(loadingBanner, text);
+    if (!loadNotice) return;
+    failed(loadNotice, text);
+  }
+
+  function hideLoadError() {
+    if (!loadNotice) return;
+    loadNotice.hidden = true;
+    loadNotice.replaceChildren();
   }
 
   function updateStatus(status, options = {}) {
@@ -752,8 +949,9 @@ export function createUI({
   syncFullscreenButton();
 
   return {
-    setLoading,
+    renderLoading,
     showLoadError,
+    hideLoadError,
     showStartToast,
     hideStartToast,
     updateStatus,

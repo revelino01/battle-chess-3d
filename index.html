@@ -3,19 +3,511 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#141820" />
+    <meta name="theme-color" content="#0b0f18" />
     <title>Battle Chess 3D</title>
-    <link rel="stylesheet" href="/src/style.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100dvh;
+        background: #070a12;
+        color: #f3ede1;
+        overflow: hidden;
+      }
+
+      .ls {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+          max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+        background:
+          radial-gradient(ellipse 72% 82% at 14% 72%, rgba(72, 162, 255, 0.28), transparent 62%),
+          radial-gradient(ellipse 68% 82% at 86% 28%, rgba(255, 102, 36, 0.28), transparent 62%),
+          linear-gradient(128deg, #071120 0%, #090d16 47%, #140b0a 53%, #1a0c08 100%);
+        color: #f3ede1;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        overflow: hidden;
+        opacity: 1;
+        transition: opacity 0.28s ease-out;
+        box-sizing: border-box;
+      }
+
+      .ls *,
+      .ls *::before,
+      .ls *::after {
+        box-sizing: border-box;
+      }
+
+      .ls[hidden] {
+        display: none !important;
+      }
+
+      .ls::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(
+          118deg,
+          transparent 48.2%,
+          rgba(110, 195, 255, 0.14) 49.4%,
+          rgba(255, 138, 74, 0.16) 50.6%,
+          transparent 51.8%
+        );
+      }
+
+      .ls-bg-art {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+
+      .ls-panel {
+        position: relative;
+        z-index: 1;
+        width: min(390px, 100%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 14px;
+        opacity: 0;
+        animation: ls-reveal 0.24s ease-out 0.3s forwards;
+      }
+
+      .ls.is-instant .ls-panel,
+      .ls.is-error .ls-panel {
+        opacity: 1;
+        animation: none;
+      }
+
+      .ls.is-leaving {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .ls.is-quiet-done {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.14s ease-out;
+      }
+
+      .ls.is-quiet-done .ls-panel {
+        opacity: 0;
+        animation: none;
+      }
+
+      .ls-crest {
+        width: 68px;
+        height: 68px;
+        filter: drop-shadow(0 8px 24px rgba(0, 0, 0, 0.5));
+      }
+
+      .ls-title {
+        margin: 0;
+        font-size: clamp(1.75rem, 6vw, 2.55rem);
+        font-weight: 800;
+        letter-spacing: -0.025em;
+        line-height: 1.08;
+        color: #f6f1e6;
+        text-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
+      }
+
+      .ls-bar-wrap {
+        width: min(320px, 100%);
+        margin-top: 6px;
+      }
+
+      .ls-bar {
+        position: relative;
+        width: 100%;
+        height: 10px;
+        border-radius: 999px;
+        background: rgba(14, 18, 28, 0.82);
+        border: 1px solid rgba(255, 240, 214, 0.18);
+        overflow: hidden;
+        box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+      }
+
+      .ls-fill {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #cdeaff 0%, #6ec3ff 28%, #9aa2c4 50%, #ff7a3d 76%, #ffd07a 100%);
+        transform-origin: left center;
+        transform: scaleX(0);
+        transition: transform 0.22s ease-out;
+      }
+
+      .ls.is-indeterminate .ls-fill {
+        width: 42%;
+        transition: none;
+        transform: translateX(-110%);
+        animation: ls-glide 1.85s ease-in-out infinite;
+      }
+
+      .ls.is-error .ls-bar-wrap,
+      .ls.is-error .ls-status,
+      .ls.is-error .ls-tip {
+        display: none;
+      }
+
+      .ls-status {
+        margin: 0;
+        font-size: 0.94rem;
+        font-weight: 600;
+        color: #e4ded3;
+        letter-spacing: 0.005em;
+        min-height: 1.4em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .ls-tip {
+        margin: 2px 0 0;
+        max-width: 34ch;
+        min-height: 2.7em;
+        font-size: 0.84rem;
+        line-height: 1.38;
+        color: #a9b2c4;
+        transition: opacity 0.22s ease;
+      }
+
+      .ls-tip.is-swapping {
+        opacity: 0;
+      }
+
+      .ls-error {
+        width: min(360px, 100%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        margin-top: 4px;
+        padding: 16px;
+        border-radius: 14px;
+        background: rgba(24, 18, 22, 0.88);
+        border: 1px solid rgba(255, 122, 61, 0.42);
+        box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+      }
+
+      .ls-error[hidden] {
+        display: none !important;
+      }
+
+      .ls-error-text {
+        margin: 0;
+        font-size: 0.92rem;
+        line-height: 1.45;
+        color: #ffd9cd;
+      }
+
+      .ls-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+      }
+
+      .ls-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 44px;
+        padding: 8px 16px;
+        border-radius: 10px;
+        border: 1px solid rgba(255, 240, 214, 0.2);
+        background: rgba(35, 42, 56, 0.92);
+        color: #f3ede1;
+        font: inherit;
+        font-size: 0.88rem;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        flex: 1 1 auto;
+        white-space: nowrap;
+      }
+
+      .ls-btn[hidden] {
+        display: none !important;
+      }
+
+      .ls-btn:hover {
+        background: rgba(48, 57, 76, 0.96);
+        border-color: rgba(255, 240, 214, 0.34);
+      }
+
+      .ls-btn:focus-visible {
+        outline: 2px solid #6ec3ff;
+        outline-offset: 2px;
+      }
+
+      .ls-btn-primary {
+        background: linear-gradient(90deg, rgba(76, 168, 255, 0.26), rgba(255, 106, 43, 0.26));
+        border-color: rgba(255, 196, 132, 0.5);
+        color: #fff2df;
+      }
+
+      .ls-sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      @keyframes ls-reveal {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+
+      @keyframes ls-glide {
+        0% {
+          transform: translateX(-110%);
+        }
+        50% {
+          transform: translateX(135%);
+        }
+        100% {
+          transform: translateX(255%);
+        }
+      }
+
+      @media (max-height: 500px) and (orientation: landscape) {
+        .ls-panel {
+          gap: 8px;
+          width: min(460px, 100%);
+        }
+
+        .ls-crest {
+          width: 46px;
+          height: 46px;
+        }
+
+        .ls-title {
+          font-size: clamp(1.45rem, 4.5vw, 1.95rem);
+        }
+
+        .ls-tip {
+          min-height: 1.6em;
+          max-width: 48ch;
+        }
+
+        .ls-error {
+          padding: 12px 14px;
+          gap: 10px;
+          width: min(440px, 100%);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .ls,
+        .ls-fill,
+        .ls-tip {
+          transition: none;
+        }
+
+        .ls-panel {
+          animation: ls-reveal 0.01s linear 0.3s forwards;
+        }
+
+        .ls.is-indeterminate .ls-fill {
+          width: 60%;
+          margin: 0 auto;
+          transform: none;
+          animation: none;
+          opacity: 0.78;
+        }
+      }
+    </style>
+    <noscript>
+      <style>
+        .ls .ls-panel {
+          opacity: 1 !important;
+          animation: none !important;
+        }
+        .ls .ls-bar-wrap,
+        .ls .ls-status,
+        .ls .ls-tip {
+          display: none !important;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
-    <div id="app" class="app">
+    <div
+      id="loading-screen"
+      class="ls is-indeterminate"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="ls-title"
+      aria-busy="true"
+    >
+      <svg class="ls-bg-art" viewBox="0 0 1280 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="ls-shard-ice" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#8ad2ff" stop-opacity="0.22" />
+            <stop offset="1" stop-color="#194a86" stop-opacity="0.03" />
+          </linearGradient>
+          <linearGradient id="ls-ridge-lava" x1="1" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#ff8a44" stop-opacity="0.2" />
+            <stop offset="1" stop-color="#4e180b" stop-opacity="0.03" />
+          </linearGradient>
+        </defs>
+        <polygon points="0,800 0,430 125,520 205,405 315,610 430,800" fill="url(#ls-shard-ice)" />
+        <polygon points="40,800 110,560 225,800" fill="#6ec3ff" fill-opacity="0.08" />
+        <polygon points="1280,0 1280,350 1120,255 1030,360 925,180 830,0" fill="url(#ls-ridge-lava)" />
+        <path
+          d="M1195,90 L1145,165 L1170,220 L1110,305"
+          fill="none"
+          stroke="#ff964f"
+          stroke-opacity="0.24"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+        <path
+          d="M86,690 L146,570 L122,520 L186,445"
+          fill="none"
+          stroke="#9cd8ff"
+          stroke-opacity="0.24"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </svg>
+
+      <div class="ls-panel">
+        <svg class="ls-crest" viewBox="0 0 80 80" aria-hidden="true">
+          <defs>
+            <linearGradient id="ls-crest-ice" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#dff3ff" />
+              <stop offset="1" stop-color="#3c8ee8" />
+            </linearGradient>
+            <linearGradient id="ls-crest-fire" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ffd08a" />
+              <stop offset="1" stop-color="#eb5a24" />
+            </linearGradient>
+          </defs>
+          <polygon points="40,6 70,24 70,56 40,74" fill="url(#ls-crest-fire)" fill-opacity="0.9" />
+          <polygon points="40,6 10,24 10,56 40,74" fill="url(#ls-crest-ice)" fill-opacity="0.92" />
+          <polygon points="40,14 62,27 62,53 40,66 18,53 18,27" fill="#0b101b" fill-opacity="0.82" />
+          <path d="M40,22 L49,38 L40,56 L31,38 Z" fill="none" stroke="#f3ede1" stroke-width="2" stroke-linejoin="round" />
+          <path d="M40,22 L40,56" stroke="#f3ede1" stroke-opacity="0.45" stroke-width="1.5" />
+          <polygon points="40,27 45,38 40,49" fill="#ff8f4a" fill-opacity="0.88" />
+          <polygon points="40,27 35,38 40,49" fill="#7fd0ff" fill-opacity="0.9" />
+        </svg>
+
+        <h1 id="ls-title" class="ls-title">Battle Chess 3D</h1>
+
+        <div class="ls-bar-wrap">
+          <div
+            id="ls-progressbar"
+            class="ls-bar"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-label="Loading Battle Chess 3D"
+          >
+            <span id="ls-fill" class="ls-fill"></span>
+          </div>
+        </div>
+
+        <p id="ls-status" class="ls-status">Loading the armies</p>
+        <p id="ls-tip" class="ls-tip">Fast mode shortens every fight.</p>
+        <span id="ls-announce" class="ls-sr-only" role="status" aria-live="polite" aria-atomic="true"></span>
+
+        <div id="ls-error" class="ls-error" role="alert" hidden>
+          <p id="ls-error-text" class="ls-error-text"></p>
+          <div class="ls-actions">
+            <button id="ls-retry" class="ls-btn ls-btn-primary" type="button">Retry</button>
+            <button id="ls-shapes" class="ls-btn" type="button">Play with simple shapes</button>
+            <a id="ls-reload" class="ls-btn" href="">Reload</a>
+          </div>
+        </div>
+
+        <noscript>
+          <div class="ls-error" role="alert">
+            <p class="ls-error-text">JavaScript is needed to start Battle Chess 3D.</p>
+            <div class="ls-actions">
+              <a class="ls-btn ls-btn-primary" href="">Reload</a>
+            </div>
+          </div>
+        </noscript>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var booted = false;
+        var failed = false;
+        var timer = window.setTimeout(function () {
+          if (!booted) showBootError('The game took too long to start. Check your connection and reload.');
+        }, 18000);
+
+        function showBootError(message) {
+          if (booted || failed) return;
+          failed = true;
+          window.clearTimeout(timer);
+          var root = document.getElementById('loading-screen');
+          var box = document.getElementById('ls-error');
+          var text = document.getElementById('ls-error-text');
+          var retry = document.getElementById('ls-retry');
+          var shapes = document.getElementById('ls-shapes');
+          var reload = document.getElementById('ls-reload');
+          if (!root || !box || !text) return;
+          root.classList.remove('is-indeterminate');
+          root.classList.add('is-error', 'is-instant');
+          root.setAttribute('aria-busy', 'false');
+          text.textContent = message;
+          if (retry) retry.hidden = true;
+          if (shapes) shapes.hidden = true;
+          if (reload) reload.classList.add('ls-btn-primary');
+          box.hidden = false;
+        }
+
+        function onScriptError(event) {
+          if (booted) return;
+          var target = event && event.target;
+          var isModule = target && target.tagName === 'SCRIPT' && target.type === 'module';
+          var isBootScript = event && typeof event.filename === 'string' && event.filename.indexOf('/assets/') !== -1;
+          if (isModule || isBootScript) {
+            showBootError('The game could not load. Check your connection and reload.');
+          }
+        }
+
+        window.addEventListener('error', onScriptError, true);
+        window.__bc3dMarkBooted = function () {
+          booted = true;
+          window.clearTimeout(timer);
+          window.removeEventListener('error', onScriptError, true);
+        };
+        window.__bc3dShowBootError = showBootError;
+      })();
+    </script>
+
+    <div id="app" class="app" inert>
       <main class="stage" aria-label="3D chessboard">
         <canvas id="board-canvas" aria-label="Interactive chessboard"></canvas>
 
-        <div id="loading-banner" class="loading-banner" role="status" aria-live="polite" hidden>
-          <span id="loading-text">Loading the armies…</span>
-          <span class="loading-bar" aria-hidden="true"><span id="loading-fill"></span></span>
-        </div>
+        <div id="load-notice" class="load-notice" role="status" aria-live="polite" hidden></div>
 
         <div id="side-toast" class="side-toast" role="status" aria-live="polite" hidden></div>
 
@@ -379,6 +871,7 @@
       </div>
     </div>
 
+    <link rel="stylesheet" href="/src/style.css" />
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

@@ -2,6 +2,7 @@ import { createGame } from './core/game.js';
 import { createBoardView } from './core/boardView.js';
 import { createUI } from './core/ui.js';
 import { createAIClient } from './core/ai/client.js';
+import { LOAD_ERROR_MESSAGES, createLoadingController } from './core/loading.js';
 import {
   loadGameChoice,
   loadGraphics,
@@ -13,6 +14,9 @@ import {
 } from './core/settings.js';
 import { createSound } from './core/sound.js';
 import { createFightDirector } from './fights/index.js';
+
+window.__bc3dMarkBooted?.();
+performance.mark?.('bc3d:boot');
 
 const canvas = document.getElementById('board-canvas');
 const stage = canvas.parentElement;
@@ -43,27 +47,8 @@ let newGameDialogOpen = false;
 let menuOpen = false;
 let searchGeneration = 0;
 
-const boardView = createBoardView({
-  canvas,
-  onSquareClick: handleSquareClick,
-  graphics,
-  pieceSymbols,
-});
-
-const director = createFightDirector({
-  scene: boardView.scene,
-  camera: boardView.camera,
-  renderer: boardView.renderer,
-  sound,
-});
-boardView.setDirector(director);
-boardView.setOnFrame((dt) => {
-  try {
-    director.update(dt);
-  } catch (err) {
-    console.error('Fight director update error:', err);
-  }
-});
+let boardView = null;
+let director = null;
 
 const ui = createUI({
   onNewGame: handleNewGame,
@@ -79,8 +64,17 @@ const ui = createUI({
   onResetView: handleResetView,
   onTogglePieceSymbols: handleTogglePieceSymbols,
   onRetryAI: handleRetryAI,
+  onRetryLoad: handleRetryLoad,
+  onPlayWithShapes: handlePlayWithShapes,
   onMenuOpenChange: handleMenuOpenChange,
 });
+
+const loadingController = createLoadingController({
+  onChange: ui.renderLoading,
+});
+
+let loadAttempt = 0;
+let expectTimer = null;
 
 function measureViewInsets() {
   if (!stage || !ui.isPhoneLayout()) {
@@ -122,7 +116,7 @@ function measureViewInsets() {
 
 let insetRaf = null;
 function scheduleInsetSync() {
-  if (insetRaf !== null) return;
+  if (!boardView || insetRaf !== null) return;
   insetRaf = window.requestAnimationFrame(() => {
     insetRaf = null;
     boardView.setViewInsets(measureViewInsets());
@@ -594,48 +588,165 @@ window.addEventListener('beforeunload', () => {
     window.cancelAnimationFrame(insetRaf);
     insetRaf = null;
   }
+  if (expectTimer !== null) {
+    window.clearTimeout(expectTimer);
+    expectTimer = null;
+  }
+  loadingController.dispose();
   aiClient.dispose();
 });
 
-async function init() {
-  boardView.setPlayerEdge(gameMode === 'computer' ? playerColor : null);
-  boardView.setViewInsets(measureViewInsets());
-  syncAll();
-  // Someone who has the models already should not see a flash of a banner.
-  let quiet = true;
-  const loadingTimer = window.setTimeout(() => {
-    quiet = false;
-    if (loading) ui.setLoading(true, 0);
-  }, 180);
+function nextAnimationFrame() {
+  return new Promise((resolve) => window.requestAnimationFrame(resolve));
+}
 
+function scheduleInitialExpect() {
+  if (expectTimer !== null) window.clearTimeout(expectTimer);
+  expectTimer = window.setTimeout(() => {
+    expectTimer = null;
+    if (!loading) announceFights();
+  }, 400);
+}
+
+async function finalizeStartup(attempt, { noticeText = null } = {}) {
+  if (attempt !== loadAttempt) return;
+  try {
+    performance.mark?.('bc3d:sync-start');
+    loadingController.setStage('preparing', 0.86);
+    boardView.syncFromBoard(game.board());
+    performance.mark?.('bc3d:sync-end');
+    loadingController.setStage('preparing', 0.9);
+
+    await nextAnimationFrame();
+    if (attempt !== loadAttempt) return;
+
+    performance.mark?.('bc3d:shaders-start');
+    await boardView.prepareFirstFrame({
+      onShadersReady() {
+        performance.mark?.('bc3d:shaders-end');
+        loadingController.setStage('preparing', 0.96);
+      },
+    });
+    performance.mark?.('bc3d:first-frame-end');
+    if (attempt !== loadAttempt) return;
+
+    performance.measure?.('bc3d:models', 'bc3d:models-start', 'bc3d:models-end');
+    performance.measure?.('bc3d:sync', 'bc3d:sync-start', 'bc3d:sync-end');
+    performance.measure?.('bc3d:shaders', 'bc3d:shaders-start', 'bc3d:shaders-end');
+    performance.measure?.('bc3d:first-frame', 'bc3d:shaders-end', 'bc3d:first-frame-end');
+  } catch (err) {
+    console.error('Failed to prepare battlefield:', err);
+    if (attempt === loadAttempt) {
+      loadingController.fail(LOAD_ERROR_MESSAGES.failed, { kind: 'error' });
+    }
+    return;
+  }
+
+  loading = false;
+  boardView.forgive();
+  boardView.startLoop();
+  syncAll();
+  performance.mark?.('bc3d:ready');
+  loadingController.finish();
+  if (noticeText) ui.showLoadError(noticeText);
+  else ui.hideLoadError();
+  sound.setGameReady();
+  scheduleInitialExpect();
+  await openNewGameDialog({ isStartScreen: true });
+}
+
+async function runLoadAttempt(attempt) {
+  performance.mark?.('bc3d:models-start');
   let missing = [];
   let failedLoad = false;
   try {
     ({ missing = [] } = (await director.load({
       onProgress(share) {
-        if (!quiet) ui.setLoading(true, share);
+        if (attempt !== loadAttempt) return;
+        loadingController.setModelProgress(share);
       },
     })) ?? {});
   } catch (err) {
     failedLoad = true;
-    console.error('Fight director load failed; using fallback pieces:', err);
-  } finally {
-    window.clearTimeout(loadingTimer);
-    ui.setLoading(false);
+    console.error('Fight director load failed:', err);
+  }
+  performance.mark?.('bc3d:models-end');
+
+  if (attempt !== loadAttempt) return;
+  if (failedLoad) {
+    loadingController.fail(LOAD_ERROR_MESSAGES.failed, { kind: 'error' });
+    return;
   }
 
-  loading = false;
-  boardView.syncFromBoard(game.board());
-  boardView.forgive();
-  syncAll();
-  if (failedLoad) ui.showLoadError('The models could not be loaded. You can play with simple shapes.');
-  else if (missing.length > 0) ui.showLoadError('Some models could not be loaded; simple shapes take their place.');
-  announceFights();
-  sound.setGameReady();
-  await openNewGameDialog({ isStartScreen: true });
+  const noticeText = missing.length > 0 ? LOAD_ERROR_MESSAGES.partial : null;
+  await finalizeStartup(attempt, { noticeText });
 }
 
-// For looking at the game from outside while working on it; not in the finished site.
-if (import.meta.env.DEV) window.battle = { game, boardView, director, executeMove, syncAll, selected: () => selectedSquare };
+function yieldForPaint() {
+  return new Promise((resolve) => {
+    if (document.hidden) {
+      window.setTimeout(resolve, 0);
+      return;
+    }
+    window.requestAnimationFrame(() => window.setTimeout(resolve, 0));
+  });
+}
+
+function handleRetryLoad() {
+  if (!loading || !boardView || !director) return;
+  loadAttempt += 1;
+  ui.hideLoadError();
+  loadingController.retry();
+  runLoadAttempt(loadAttempt);
+}
+
+function handlePlayWithShapes() {
+  if (!loading || !boardView || !director) return;
+  loadAttempt += 1;
+  finalizeStartup(loadAttempt, { noticeText: LOAD_ERROR_MESSAGES.shapes });
+}
+
+async function init() {
+  loadAttempt += 1;
+  const attempt = loadAttempt;
+  loadingController.start();
+
+  // Let the inline loading screen paint before synchronous WebGL/scene setup runs.
+  await yieldForPaint();
+
+  performance.mark?.('bc3d:scene-init-start');
+  boardView = createBoardView({
+    canvas,
+    onSquareClick: handleSquareClick,
+    graphics,
+    pieceSymbols,
+    deferLoop: true,
+  });
+
+  director = createFightDirector({
+    scene: boardView.scene,
+    camera: boardView.camera,
+    renderer: boardView.renderer,
+    sound,
+  });
+  boardView.setDirector(director);
+  boardView.setOnFrame((dt) => {
+    try {
+      director.update(dt);
+    } catch (err) {
+      console.error('Fight director update error:', err);
+    }
+  });
+  performance.mark?.('bc3d:scene-init-end');
+  performance.measure?.('bc3d:scene-init', 'bc3d:scene-init-start', 'bc3d:scene-init-end');
+
+  if (import.meta.env.DEV) window.battle = { game, boardView, director, executeMove, syncAll, selected: () => selectedSquare };
+
+  boardView.setPlayerEdge(gameMode === 'computer' ? playerColor : null);
+  boardView.setViewInsets(measureViewInsets());
+  syncAll();
+
+  await runLoadAttempt(attempt);
+}
 
 init();

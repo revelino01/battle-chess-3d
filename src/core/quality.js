@@ -106,6 +106,29 @@ export class Picture {
     else if ((this.grace -= delta) > 0) this.forgive();
   }
 
+  /** Compile shaders for the exact render target used when drawing (composer buffer or screen). */
+  async prepare() {
+    const prevTarget = this.renderer.getRenderTarget();
+    try {
+      if (this.composer) {
+        this.renderer.setRenderTarget(this.composer.readBuffer);
+      }
+      if (typeof this.renderer.compileAsync === 'function') {
+        try {
+          await this.renderer.compileAsync(this.scene, this.camera);
+          return;
+        } catch (err) {
+          console.warn('compileAsync failed; falling back to compile:', err);
+        }
+      }
+      if (typeof this.renderer.compile === 'function') {
+        this.renderer.compile(this.scene, this.camera);
+      }
+    } finally {
+      this.renderer.setRenderTarget(prevTarget);
+    }
+  }
+
   draw(delta) {
     if (this.setting === 'auto' && this.pace.judge(delta)) this.#apply();
     this.renderer.shadowMap.needsUpdate = this.frames++ % this.level.shadows === 0;

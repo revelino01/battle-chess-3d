@@ -104,54 +104,48 @@ body {
   cursor: pointer;
 }
 
-.loading-banner {
+.load-notice {
   position: absolute;
   top: max(16px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: rgba(20, 24, 32, 0.88);
-  border: 1px solid var(--border);
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(20, 24, 32, 0.92);
+  border: 1px solid rgba(255, 133, 71, 0.42);
   font-size: 0.85rem;
-  color: var(--text-muted);
+  color: #f3ede1;
   backdrop-filter: blur(8px);
-  pointer-events: none;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
   z-index: 12;
   text-align: center;
   max-width: calc(100% - 32px);
 }
 
-.loading-bar {
-  display: block;
-  width: 180px;
-  height: 4px;
-  margin: 6px auto 2px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.14);
-  overflow: hidden;
-}
-
-.loading-bar > span {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(90deg, #6fb8ff, #ff8a4a);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.2s;
-}
-
-.loading-banner .reload {
-  pointer-events: auto;
-  margin-left: 6px;
+.load-notice .reload {
+  min-height: 36px;
   padding: 4px 12px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: rgba(82, 196, 176, 0.25);
+  background: rgba(82, 196, 176, 0.22);
   color: inherit;
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
+}
+
+.load-notice .reload:hover {
+  background: rgba(82, 196, 176, 0.34);
+}
+
+.load-notice .reload:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
 }
 
 .side-toast {
@@ -1146,10 +1140,10 @@ body {
     color: #ffd0cb;
   }
 
-  .loading-banner {
+  .load-notice {
     top: calc(max(8px, env(safe-area-inset-top)) + 96px);
     width: max-content;
-    border-radius: 14px;
+    max-width: calc(100vw - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right)));
   }
 
   .side-toast {
@@ -1340,8 +1334,9 @@ body {
     display: none;
   }
 
-  .loading-banner {
+  .load-notice {
     top: max(12px, env(safe-area-inset-top));
+    max-width: calc(100vw - 240px);
   }
 
   .side-toast {

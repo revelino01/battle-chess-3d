@@ -114,7 +114,7 @@ function createEdgeGlowTexture() {
   return texture;
 }
 
-export function createBoardView({ canvas, onSquareClick, graphics = 'auto', pieceSymbols = false }) {
+export function createBoardView({ canvas, onSquareClick, graphics = 'auto', pieceSymbols = false, deferLoop = false }) {
   const scene = new THREE.Scene();
 
   const renderer = new THREE.WebGLRenderer({
@@ -1004,6 +1004,37 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto', piec
   let lastTime = performance.now();
   let disposed = false;
 
+  function renderOnce(now = performance.now(), real = 0, dt = 0) {
+    if (frameCallback) {
+      frameCallback(dt);
+    }
+    if (!captureActive) {
+      controls.update();
+    }
+    symbols.update();
+    land.update(now / 1000, camera);
+    picture.excuse(Boolean(director?.unpacking), real);
+    picture.draw(real);
+  }
+
+  async function prepareFirstFrame({ onShadersReady } = {}) {
+    if (disposed) return { shaderPrepMs: 0, firstFrameMs: 0 };
+    resize();
+
+    const shaderStart = performance.now();
+    await picture.prepare();
+    const shaderPrepMs = performance.now() - shaderStart;
+    onShadersReady?.(shaderPrepMs);
+
+    if (disposed) return { shaderPrepMs, firstFrameMs: 0 };
+
+    const frameStart = performance.now();
+    renderOnce(frameStart, 0, 0);
+    const firstFrameMs = performance.now() - frameStart;
+    picture.forgive();
+    return { shaderPrepMs, firstFrameMs };
+  }
+
   function tick(now) {
     if (disposed) return;
     rafId = requestAnimationFrame(tick);
@@ -1060,21 +1091,18 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto', piec
       edgeHaloMat.opacity = 0.56 + Math.sin(now * 0.0022) * 0.08;
     }
 
-    if (frameCallback) {
-      frameCallback(dt);
-    }
-
-    if (!captureActive) {
-      controls.update();
-    }
-
-    symbols.update();
-    land.update(now / 1000, camera);
-    picture.excuse(Boolean(director?.unpacking), real);
-    picture.draw(real);
+    renderOnce(now, real, dt);
   }
 
-  rafId = requestAnimationFrame(tick);
+  function startLoop() {
+    if (disposed || rafId !== null) return;
+    lastTime = performance.now();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  if (!deferLoop) {
+    startLoop();
+  }
 
   function setDirector(nextDirector) {
     director = nextDirector;
@@ -1140,6 +1168,8 @@ export function createBoardView({ canvas, onSquareClick, graphics = 'auto', piec
     setGraphics: (setting) => picture.choose(setting),
     forgive: () => picture.forgive(),
     graphicsLevel: () => picture.level.name,
+    prepareFirstFrame,
+    startLoop,
     resize,
     dispose,
   };

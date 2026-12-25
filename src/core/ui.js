@@ -52,6 +52,9 @@ export function createUI({
   onSkipFight,
   onToggleFastMode,
   onToggleSound,
+  onChangeSoundVolume,
+  onToggleMusic,
+  onChangeMusicVolume,
   onChangeGraphics,
   onResetView,
   onTogglePieceSymbols,
@@ -108,6 +111,11 @@ export function createUI({
   const btnRetry = document.getElementById('btn-retry');
   const btnFast = document.getElementById('btn-fast');
   const btnSound = document.getElementById('btn-sound');
+  const rangeSound = document.getElementById('range-sound');
+  const outSound = document.getElementById('out-sound');
+  const btnMusic = document.getElementById('btn-music');
+  const rangeMusic = document.getElementById('range-music');
+  const outMusic = document.getElementById('out-music');
   const btnGraphics = document.getElementById('btn-graphics');
   const btnResetView = document.getElementById('btn-reset-view');
   const btnSymbols = document.getElementById('btn-symbols');
@@ -158,7 +166,6 @@ export function createUI({
   function syncFullscreenButton() {
     if (!btnFullscreen) return;
     btnFullscreen.hidden = !fullscreenSupported;
-    btnSymbols?.classList.toggle('btn-span-full', !fullscreenSupported);
     if (!fullscreenSupported) return;
     const active = isFullscreenActive(document);
     btnFullscreen.setAttribute('aria-pressed', String(active));
@@ -320,6 +327,23 @@ export function createUI({
   btnMobileRetry?.addEventListener('click', onRetryAI);
   btnFast.addEventListener('click', onToggleFastMode);
   btnSound?.addEventListener('click', onToggleSound);
+  rangeSound?.addEventListener('input', () => {
+    const pct = Number(rangeSound.value);
+    if (!Number.isFinite(pct)) return;
+    const clamped = Math.min(100, Math.max(0, Math.round(pct)));
+    if (outSound) outSound.textContent = `${clamped}%`;
+    rangeSound.setAttribute('aria-valuetext', `${clamped}%`);
+    onChangeSoundVolume?.(clamped / 100);
+  });
+  btnMusic?.addEventListener('click', onToggleMusic);
+  rangeMusic?.addEventListener('input', () => {
+    const pct = Number(rangeMusic.value);
+    if (!Number.isFinite(pct)) return;
+    const clamped = Math.min(100, Math.max(0, Math.round(pct)));
+    if (outMusic) outMusic.textContent = `${clamped}%`;
+    rangeMusic.setAttribute('aria-valuetext', `${clamped}%`);
+    onChangeMusicVolume?.(clamped / 100);
+  });
   btnGraphics?.addEventListener('click', onChangeGraphics);
   btnResetView?.addEventListener('click', () => {
     if (menuOpen) closeMenu({ restoreFocus: true });
@@ -455,7 +479,7 @@ export function createUI({
 
   function trapFocus(container, event) {
     const focusable = [
-      ...container.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+      ...container.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'),
     ].filter((el) => !el.closest('[hidden]') && el.offsetParent !== null);
     if (focusable.length === 0) return;
     const first = focusable[0];
@@ -665,6 +689,9 @@ export function createUI({
     canUndo,
     fastMode,
     soundMuted = false,
+    soundVolume = 0.8,
+    musicEnabled = true,
+    musicVolume = 0.35,
     graphics = 'auto',
     pieceSymbols = false,
     loading,
@@ -689,8 +716,34 @@ export function createUI({
       btnMobileRetry.hidden = !aiError;
       btnMobileRetry.disabled = animating || loading;
     }
+    const soundOn = !soundMuted;
+    const soundPct = Math.round(Math.min(1, Math.max(0, soundVolume)) * 100);
+    const musicOn = Boolean(musicEnabled);
+    const musicPct = Math.round(Math.min(1, Math.max(0, musicVolume)) * 100);
+
     btnFast.setAttribute('aria-pressed', String(Boolean(fastMode)));
-    btnSound?.setAttribute('aria-pressed', String(!soundMuted));
+    btnSound?.setAttribute('aria-pressed', String(soundOn));
+    if (rangeSound) {
+      rangeSound.value = String(soundPct);
+      rangeSound.setAttribute('aria-valuetext', `${soundPct}%`);
+      rangeSound.classList.toggle('is-off', !soundOn);
+    }
+    if (outSound) {
+      outSound.textContent = `${soundPct}%`;
+      outSound.classList.toggle('is-off', !soundOn);
+    }
+
+    btnMusic?.setAttribute('aria-pressed', String(musicOn));
+    if (rangeMusic) {
+      rangeMusic.value = String(musicPct);
+      rangeMusic.setAttribute('aria-valuetext', `${musicPct}%`);
+      rangeMusic.classList.toggle('is-off', !musicOn);
+    }
+    if (outMusic) {
+      outMusic.textContent = `${musicPct}%`;
+      outMusic.classList.toggle('is-off', !musicOn);
+    }
+
     btnSymbols?.setAttribute('aria-pressed', String(Boolean(pieceSymbols)));
     if (btnGraphics) btnGraphics.textContent = `Graphics: ${GRAPHICS_LABELS[graphics]}`;
   }

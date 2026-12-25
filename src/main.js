@@ -72,6 +72,9 @@ const ui = createUI({
   onSkipFight: handleSkipFight,
   onToggleFastMode: handleToggleFastMode,
   onToggleSound: handleToggleSound,
+  onChangeSoundVolume: handleChangeSoundVolume,
+  onToggleMusic: handleToggleMusic,
+  onChangeMusicVolume: handleChangeMusicVolume,
   onChangeGraphics: handleChangeGraphics,
   onResetView: handleResetView,
   onTogglePieceSymbols: handleTogglePieceSymbols,
@@ -185,6 +188,9 @@ function syncUI() {
     canUndo: canPlayerUndo(history),
     fastMode,
     soundMuted: sound.isMuted(),
+    soundVolume: sound.getSoundVolume(),
+    musicEnabled: sound.isMusicEnabled(),
+    musicVolume: sound.getMusicVolume(),
     graphics,
     pieceSymbols,
     loading,
@@ -298,6 +304,7 @@ async function executeMove(moveInput) {
     const cameraSnap = boardView.snapshotCamera();
 
     fightActive = true;
+    sound.setFightActive(true);
     boardView.beginCapture();
     syncUI();
 
@@ -325,6 +332,7 @@ async function executeMove(moveInput) {
       console.error('Fight director playCapture failed:', err);
     } finally {
       fightActive = false;
+      sound.setFightActive(false);
       boardView.finalizeCapture(move, victimObj, cameraSnap, { failed });
     }
   } else {
@@ -559,6 +567,19 @@ function handleToggleSound() {
   syncUI();
 }
 
+function handleChangeSoundVolume(volume) {
+  sound.setSoundVolume(volume);
+}
+
+function handleToggleMusic() {
+  sound.setMusicEnabled(!sound.isMusicEnabled());
+  syncUI();
+}
+
+function handleChangeMusicVolume(volume) {
+  sound.setMusicVolume(volume);
+}
+
 function handleChangeGraphics() {
   graphics = nextGraphics(graphics);
   saveGraphics(graphics);
@@ -610,6 +631,7 @@ async function init() {
   if (failedLoad) ui.showLoadError('The models could not be loaded. You can play with simple shapes.');
   else if (missing.length > 0) ui.showLoadError('Some models could not be loaded; simple shapes take their place.');
   announceFights();
+  sound.setGameReady();
   await openNewGameDialog({ isStartScreen: true });
 }
 

@@ -1,19 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_GAME_CHOICE,
+  DEFAULT_MUSIC_VOLUME,
+  DEFAULT_SOUND_VOLUME,
   GAME_CHOICE_STORAGE_KEY,
+  MUSIC_ENABLED_STORAGE_KEY,
+  MUSIC_VOLUME_STORAGE_KEY,
   SOUND_MUTED_STORAGE_KEY,
+  SOUND_VOLUME_STORAGE_KEY,
   PIECE_SYMBOLS_STORAGE_KEY,
   GRAPHICS_STORAGE_KEY,
   loadGameChoice,
   loadGraphics,
+  loadMusicEnabled,
+  loadMusicVolume,
   loadPieceSymbols,
   loadSoundMuted,
+  loadSoundVolume,
   nextGraphics,
   saveGameChoice,
   saveGraphics,
+  saveMusicEnabled,
+  saveMusicVolume,
   savePieceSymbols,
   saveSoundMuted,
+  saveSoundVolume,
   validateGameChoice,
 } from '../../src/core/settings.js';
 
@@ -131,6 +142,55 @@ describe('settings', () => {
     const broken = createThrowingStorage();
     expect(saveSoundMuted(true, broken)).toBe(false);
     expect(loadSoundMuted(broken)).toBe(false);
+  });
+
+  it('validates sound volume, music toggle, and music volume without disturbing soundMuted', () => {
+    expect(loadSoundVolume(null)).toBe(DEFAULT_SOUND_VOLUME);
+    expect(loadMusicVolume(null)).toBe(DEFAULT_MUSIC_VOLUME);
+    expect(loadMusicEnabled(null)).toBe(true);
+
+    const storage = createMemoryStorage({
+      [SOUND_MUTED_STORAGE_KEY]: 'true',
+    });
+    expect(loadSoundMuted(storage)).toBe(true);
+    expect(loadMusicEnabled(storage)).toBe(true);
+
+    expect(saveSoundVolume(0.42, storage)).toBe(true);
+    expect(loadSoundVolume(storage)).toBe(0.42);
+    expect(saveMusicVolume(0.2, storage)).toBe(true);
+    expect(loadMusicVolume(storage)).toBe(0.2);
+    expect(saveMusicEnabled(false, storage)).toBe(true);
+    expect(loadMusicEnabled(storage)).toBe(false);
+    // Existing sound mute remains intact
+    expect(loadSoundMuted(storage)).toBe(true);
+
+    expect(loadMusicEnabled(createMemoryStorage({ [MUSIC_ENABLED_STORAGE_KEY]: '0' }))).toBe(false);
+    expect(loadMusicEnabled(createMemoryStorage({ [MUSIC_ENABLED_STORAGE_KEY]: '1' }))).toBe(true);
+    expect(loadMusicEnabled(createMemoryStorage({ [MUSIC_ENABLED_STORAGE_KEY]: 'garbage' }))).toBe(true);
+    expect(saveMusicEnabled('false', storage)).toBe(false);
+
+    for (const bad of ['', '   ', 'abc', 'NaN', 'Infinity', '-0.1', '1.5']) {
+      expect(loadSoundVolume(createMemoryStorage({ [SOUND_VOLUME_STORAGE_KEY]: bad }))).toBe(DEFAULT_SOUND_VOLUME);
+      expect(loadMusicVolume(createMemoryStorage({ [MUSIC_VOLUME_STORAGE_KEY]: bad }))).toBe(DEFAULT_MUSIC_VOLUME);
+    }
+
+    for (const bad of [-0.1, 1.01, Number.NaN, Number.POSITIVE_INFINITY, '0.5', null]) {
+      expect(saveSoundVolume(bad, storage)).toBe(false);
+      expect(saveMusicVolume(bad, storage)).toBe(false);
+    }
+
+    expect(saveSoundVolume(0, storage)).toBe(true);
+    expect(loadSoundVolume(storage)).toBe(0);
+    expect(saveMusicVolume(1, storage)).toBe(true);
+    expect(loadMusicVolume(storage)).toBe(1);
+
+    const broken = createThrowingStorage();
+    expect(saveSoundVolume(0.5, broken)).toBe(false);
+    expect(loadSoundVolume(broken)).toBe(DEFAULT_SOUND_VOLUME);
+    expect(saveMusicEnabled(false, broken)).toBe(false);
+    expect(loadMusicEnabled(broken)).toBe(true);
+    expect(saveMusicVolume(0.25, broken)).toBe(false);
+    expect(loadMusicVolume(broken)).toBe(DEFAULT_MUSIC_VOLUME);
   });
 });
 

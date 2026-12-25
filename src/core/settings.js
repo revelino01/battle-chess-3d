@@ -1,6 +1,12 @@
 export const GAME_CHOICE_STORAGE_KEY = 'battle-chess-3d.gameChoice';
 export const SOUND_MUTED_STORAGE_KEY = 'battle-chess-3d.soundMuted';
+export const SOUND_VOLUME_STORAGE_KEY = 'battle-chess-3d.soundVolume';
+export const MUSIC_ENABLED_STORAGE_KEY = 'battle-chess-3d.musicEnabled';
+export const MUSIC_VOLUME_STORAGE_KEY = 'battle-chess-3d.musicVolume';
 export const PIECE_SYMBOLS_STORAGE_KEY = 'battle-chess-3d.pieceSymbols';
+
+export const DEFAULT_SOUND_VOLUME = 0.8;
+export const DEFAULT_MUSIC_VOLUME = 0.35;
 
 export const GRAPHICS_STORAGE_KEY = 'battle-chess-3d.graphics';
 export const GRAPHICS_CHOICES = Object.freeze(['auto', 'high', 'low']);
@@ -73,6 +79,76 @@ export function saveSoundMuted(muted, storage = getDefaultStorage()) {
   if (!storage) return false;
   try {
     storage.setItem(SOUND_MUTED_STORAGE_KEY, String(Boolean(muted)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function parseUnitVolume(raw, fallback) {
+  if (typeof raw !== 'string' || raw.trim() === '') return fallback;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) return fallback;
+  return parsed;
+}
+
+export function loadSoundVolume(storage = getDefaultStorage()) {
+  if (!storage) return DEFAULT_SOUND_VOLUME;
+  try {
+    return parseUnitVolume(storage.getItem(SOUND_VOLUME_STORAGE_KEY), DEFAULT_SOUND_VOLUME);
+  } catch {
+    return DEFAULT_SOUND_VOLUME;
+  }
+}
+
+export function saveSoundVolume(volume, storage = getDefaultStorage()) {
+  if (!storage || typeof volume !== 'number' || !Number.isFinite(volume) || volume < 0 || volume > 1) {
+    return false;
+  }
+  try {
+    storage.setItem(SOUND_VOLUME_STORAGE_KEY, String(Math.round(volume * 100) / 100));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadMusicEnabled(storage = getDefaultStorage()) {
+  if (!storage) return true;
+  try {
+    const raw = storage.getItem(MUSIC_ENABLED_STORAGE_KEY);
+    if (raw === 'false' || raw === '0') return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+export function saveMusicEnabled(enabled, storage = getDefaultStorage()) {
+  if (!storage || typeof enabled !== 'boolean') return false;
+  try {
+    storage.setItem(MUSIC_ENABLED_STORAGE_KEY, String(enabled));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadMusicVolume(storage = getDefaultStorage()) {
+  if (!storage) return DEFAULT_MUSIC_VOLUME;
+  try {
+    return parseUnitVolume(storage.getItem(MUSIC_VOLUME_STORAGE_KEY), DEFAULT_MUSIC_VOLUME);
+  } catch {
+    return DEFAULT_MUSIC_VOLUME;
+  }
+}
+
+export function saveMusicVolume(volume, storage = getDefaultStorage()) {
+  if (!storage || typeof volume !== 'number' || !Number.isFinite(volume) || volume < 0 || volume > 1) {
+    return false;
+  }
+  try {
+    storage.setItem(MUSIC_VOLUME_STORAGE_KEY, String(Math.round(volume * 100) / 100));
     return true;
   } catch {
     return false;

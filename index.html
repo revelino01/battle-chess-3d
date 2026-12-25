@@ -188,16 +188,59 @@
             <span class="toggle-dot" aria-hidden="true"></span>
             <span>Fast mode</span>
           </button>
-          <button
-            id="btn-sound"
-            class="btn btn-toggle"
-            type="button"
-            aria-pressed="true"
-          >
-            <span class="toggle-dot" aria-hidden="true"></span>
-            <span>Sound</span>
-          </button>
           <button id="btn-graphics" class="btn" type="button">Graphics: Auto</button>
+          <div class="audio-controls" role="group" aria-label="Sound and music">
+            <div class="audio-row">
+              <button
+                id="btn-sound"
+                class="btn btn-toggle audio-toggle"
+                type="button"
+                aria-pressed="true"
+                aria-label="Sound effects"
+              >
+                <span class="toggle-dot" aria-hidden="true"></span>
+                <span>Sound</span>
+              </button>
+              <div class="audio-slider-wrap">
+                <input
+                  id="range-sound"
+                  class="audio-slider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value="80"
+                  aria-label="Sound volume"
+                />
+              </div>
+              <output id="out-sound" class="audio-value" for="range-sound" aria-hidden="true">80%</output>
+            </div>
+            <div class="audio-row">
+              <button
+                id="btn-music"
+                class="btn btn-toggle audio-toggle"
+                type="button"
+                aria-pressed="true"
+                aria-label="Music"
+              >
+                <span class="toggle-dot" aria-hidden="true"></span>
+                <span>Music</span>
+              </button>
+              <div class="audio-slider-wrap">
+                <input
+                  id="range-music"
+                  class="audio-slider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value="35"
+                  aria-label="Music volume"
+                />
+              </div>
+              <output id="out-music" class="audio-value" for="range-music" aria-hidden="true">35%</output>
+            </div>
+          </div>
           <button id="btn-reset-view" class="btn" type="button">
             <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 9V4h5" />
@@ -219,7 +262,7 @@
           </button>
           <button
             id="btn-fullscreen"
-            class="btn"
+            class="btn btn-span-full"
             type="button"
             aria-pressed="false"
             hidden

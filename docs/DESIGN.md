@@ -174,15 +174,28 @@ second, and up once if there is time to spare. High and Low are fixed. The choic
     setMuted(muted): void
     isMuted(): boolean
 
+Optional controls used by core (fights never need to call them):
+
+    setSoundVolume(0..1), getSoundVolume()
+    setMusicEnabled(enabled), isMusicEnabled()
+    setMusicVolume(0..1), getMusicVolume()
+    setGameReady(): void          allows lazy music loading once models finish
+    setFightActive(active): void  ducks music softly during captures
+
 - `play` never throws, and does nothing when muted, before the first user gesture,
-  or for an unknown name. Repeated plays vary slightly so they do not sound mechanical.
+  while the tab is hidden, or for an unknown name. Repeated plays vary slightly so they do not sound mechanical.
 - `stop` ends what still sounds under that name, for example when a fight is skipped. It never throws.
+- Output passes through a gentle `DynamicsCompressor` limiter when supported, plus a subtle zero-latency
+  parallel stereo room reflection send and slight random panning for combat effects.
 - Fights may use: `step`, `swing`, `clash` (metal on metal or shield), `hit` (blade lands),
   `heavy` (hammer or axe smash), `magic` (spell cast), `blast` (spell lands), `fall` (body drops),
   `rumble` (the sky opens and something comes down), `impact` (it lands). The bishop's ring also uses `select`.
+- `step`, `swing`, `clash`, `hit`, and `heavy` have 4 variants each; `bolt` has 3 variants tuned to stay crisp at 5-7 shots/s.
 - Core uses: `move`, `select`, `check`, `end`.
 - `sound` is optional for the director; it must work without one.
-- Sound files need a license that allows redistribution. Credits go in `public/sounds/CREDITS.md`.
+- Sound files need a license that allows redistribution. Total SFX budget is under 900 KB (mono 44.1 kHz MP3).
+  Credits go in `public/sounds/CREDITS.md`.
+- Build scripts live in `tools/sound/` (`build_sfx.py`, `music.py`, `check.py`), with CC0 source clips in `tools/sound/sources/`.
 
 ### Sounds for the bows and the greatswords
 Fights may also use these names. An unknown name is silent, so fights and sounds can be built apart.
@@ -199,4 +212,8 @@ Fights may also use these names. An unknown name is silent, so fights and sounds
 | `freeze` | ice grows fast into a tall spike | about 0.8 s |
 | `shatter` | a large block of ice breaks | about 1 s |
 
-Music is separate from these: core plays it, and fights never touch it.
+### Background music
+- `public/music/ambient.mp3` (mono 32 kHz MPEG-1 Layer III, under 1.5 MB) is an original 115.2 s dark-fantasy ambient loop rendered by `tools/sound/music.py`.
+- Frame-aligned cyclic padding (0.36 s copied from end/start) lets Web Audio loop seamlessly between `loopStart = 0.36` and `loopEnd = 115.56` even when a decoder keeps LAME encoder delay/padding.
+- Core loads it lazily only after `setGameReady()`, after a user gesture, and only while music is enabled. It fades in/out smoothly, ducks during fights, pauses when the tab is hidden, and never throws or affects gameplay if loading fails.
+- Music is separate from sound effects: separate toggle and volume slider (both on by default, music quiet), stored in `localStorage` with validation while preserving `battle-chess-3d.soundMuted`. Fights never touch music directly.

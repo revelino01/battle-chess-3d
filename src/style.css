@@ -515,6 +515,115 @@ body {
   grid-column: 1 / -1;
 }
 
+.audio-controls {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: var(--radius);
+  background: rgba(12, 15, 22, 0.36);
+  border: 1px solid var(--border);
+}
+
+.audio-row {
+  display: grid;
+  grid-template-columns: minmax(90px, auto) minmax(0, 1fr) 38px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.audio-toggle {
+  min-height: 44px;
+  padding: 8px 10px;
+  justify-content: flex-start;
+}
+
+.audio-slider-wrap {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+}
+
+.audio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-x;
+}
+
+.audio-slider:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.audio-slider.is-off {
+  opacity: 0.45;
+}
+
+.audio-slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 240, 214, 0.16);
+}
+
+.audio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -7px;
+  border-radius: 50%;
+  border: 2px solid var(--panel-bg);
+  background: var(--teal);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.audio-slider.is-off::-webkit-slider-thumb {
+  background: #6b7589;
+}
+
+.audio-slider::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 240, 214, 0.16);
+  border: 0;
+}
+
+.audio-slider::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--panel-bg);
+  background: var(--teal);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.45);
+}
+
+.audio-slider.is-off::-moz-range-thumb {
+  background: #6b7589;
+}
+
+.audio-value {
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.audio-value.is-off {
+  opacity: 0.5;
+}
+
 .toggle-dot {
   width: 9px;
   height: 9px;

@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { squareToWorld } from '../../src/core/coords.js';
 import { makeFighter } from '../../src/fights/fighters.js';
 import { sceneFor } from '../../src/fights/scenes.js';
-import { ARMIES, ROSTER } from '../../src/pieces/roster.js';
+import { ARMIES, motionsOf, ROSTER } from '../../src/pieces/roster.js';
 import { board } from '../fights/load.js';
 import { depth, load, play } from './load.js';
 
@@ -48,7 +48,7 @@ describe.each(ARMIES)('the gown of the %s queen', (army) => {
 
   it.each(['idle', 'walk', 'attack', 'death'])('%s: goes round both legs and stays above the floor', (action) => {
     let n = 0;
-    play(actor, action, ROSTER.queen.motions[action].end ?? 3, (t) => {
+    play(actor, action, motionsOf(army, 'queen')[action].end ?? 3, (t) => {
       expect(escaped(actor.body), t.toFixed(2)).toEqual([]);
       expect(depth(actor), t.toFixed(2)).toBeLessThan(0.03);
       if (n++ % 6 === 0) expect(lowest(actor.body), t.toFixed(2)).toBeGreaterThan(-0.05);

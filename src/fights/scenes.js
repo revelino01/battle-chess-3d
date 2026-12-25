@@ -11,6 +11,7 @@ import { clamp01, mix, pulse, smooth } from '../duel/tracks.js';
 import { Human, full, homeYaw, shifted } from './fighters.js';
 import { Score, turnTo } from './score.js';
 import { Summon } from './summon.js';
+import { Volley } from './volley.js';
 
 const spot = (v) => ({ x: v.x, z: v.z });
 const yawOf = (way) => Math.atan2(way.x, way.z);
@@ -82,7 +83,7 @@ class Victim {
   }
 }
 
-// ---------- King, queen, and a pawn against something bigger ----------
+// ---------- King, and a pawn against something bigger ----------
 
 /**
  * skip: where in the written attack to begin; hit: when the deciding blow lands;
@@ -92,7 +93,6 @@ class Victim {
  */
 const BLOWS = {
   k: { skip: 0.62, falls: [1.50, 1.77], leave: 2.45, along: 0.80, power: 1.3 },
-  q: { skip: 0.10, along: 0.92, power: 1 },
   p: { skip: 0, along: 0.97, power: 0.9 },
 };
 /** The nearest part of a blade that a blow may land with. */
@@ -173,7 +173,6 @@ export class Strike {
       if (e.type === 'swing') this.events.push({ t, kind: 'swing', rate: e.rate ?? 1 });
       if (e.type === 'slam') this.events.push({ t, kind: 'slam', at: () => attacker.body.blade(1).setY(0.02) });
     }
-    if (blow.first) this.events.push({ t: begin + blow.first - blow.skip, kind: 'cut', at: () => victim.target(from) });
     this.events.push({ t: this.hit + victim.doom.down, kind: 'fall', at: () => this.body.at });
     for (let t = this.leave + 0.2; t < this.end - 0.1; t += 0.24) this.events.push({ t, kind: 'step' });
   }
@@ -187,10 +186,6 @@ export class Strike {
     // He keeps aiming at the place, although the victim is already on its way down.
     if (t < hit) this.mark = victim.target(from);
     if (weight > 0 && this.mark) meet(attacker, pose, 'sword', this.mark, () => attacker.body.blade(blow.along), weight);
-    else if (blow.first) {
-      const first = pulse(t, this.begin + blow.first - blow.skip, 0.12, 0.02, 0.10);
-      if (first > 0) meet(attacker, pose, 'shield', victim.target(from), () => attacker.body.offBlade(1), first);
-    }
   }
 
   spots(t) {
@@ -454,6 +449,7 @@ export function sceneFor(o) {
   if (attacker.type === 'r') return new Drop(o);
   if (attacker.type === 'n') return new Joust(o);
   if (attacker.type === 'b') return new Summon(o);
+  if (attacker.type === 'q') return new Volley(o);
   if (attacker.type === 'p' && victim.type === 'p' && !victim.simple) return new Swords(o);
   return new Strike(o);
 }

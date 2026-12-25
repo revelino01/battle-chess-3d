@@ -1,8 +1,9 @@
 // Who there is, and how their clothes and weapons behave.
 import bishop from './motions/bishop.js';
+import crossbow from './motions/crossbow.js';
 import king from './motions/king.js';
+import longbow from './motions/longbow.js';
 import pawn from './motions/pawn.js';
-import queen from './motions/queen.js';
 
 export const ARMIES = ['ice', 'volcano'];
 /** From the shoulders of the crowd: king, queen, bishop, pawn. */
@@ -31,9 +32,9 @@ export const ROSTER = {
     kit: { bladeLength: 1.16, cloth: { skirt: { dense: true, bodies: ROBE, wind: 0.3, pull: 0.1, memory: 0.05 }, cape: { dense: true, bodies: BACK(0.190), wind: 0.4, pull: 0.3, memory: 0.030 }, flag: { bodies: FLAG, wind: 0.7, pull: 0.5, memory: 0.05 } } },
   },
   queen: {
-    motions: queen,
+    motions: { ice: longbow, volcano: crossbow },
     kit: {
-      offHand: 'blade', bladeLength: 0.50,
+      offHand: 'blade', bladeLength: 0, // she shoots
       cloth: { gown: { dense: true, round: 0.10, floor: 0.045, bodies: GOWN, wind: 0.25, pull: 0.1, memory: 0.030, drag: 0.955 }, veil: { bodies: VEIL, wind: 0.4, pull: 0.3, memory: 0.11, drag: 0.93 } },
     },
   },
@@ -43,6 +44,9 @@ export const ROSTER = {
   },
   pawn: { motions: pawn, kit: {} },
 };
+
+/** How a piece moves; the two queens have different weapons, and the two kings different blows. */
+export const motionsOf = (army, rank) => ROSTER[rank].motions[army] ?? ROSTER[rank].motions;
 
 /** Where a model lives, from the site's base folder. */
 export function fileOf(army, rank, light) {

@@ -19,12 +19,13 @@ export class FightCamera {
     this.camera = camera;
     this.proxy = new PerspectiveCamera();
     this.view = new View(this.proxy);
+    this.far = new View(this.proxy); // what is seen after a cut
     this.active = false;
   }
 
   /** scene.spots(t) for the whole fight; pieces: the others on the board, [{ x, z, h }]. */
   start(scene, pieces) {
-    const { camera, proxy, view } = this;
+    const { camera, proxy, view, far } = this;
     this.saved = { position: camera.position.clone(), quaternion: camera.quaternion.clone(), fov: camera.fov };
     this.active = true;
     this.end = scene.end;
@@ -32,6 +33,10 @@ export class FightCamera {
     proxy.aspect = camera.aspect;
     view.tallest = Math.tan(proxy.fov / 2 / deg);
     view.widest = view.tallest * proxy.aspect;
+    Object.assign(far, { tallest: view.tallest, widest: view.widest });
+    const narrow = proxy.aspect < 0.8;
+    // A scene that is too long for one picture may ask for one cut.
+    this.split = scene.split = scene.cut?.(narrow) ?? null;
     const step = Math.max(0.12, scene.end / 26);
     const sample = () => {
       this.samples = [];
@@ -42,9 +47,8 @@ export class FightCamera {
     const line = scene.at0.clone().sub(scene.from0).setY(0);
     const along = Math.atan2(line.x, line.z);
     const player = Math.atan2(camera.position.x, camera.position.z);
-    const narrow = proxy.aspect < 0.8;
     // On a narrow screen the camera looks more along the fight, so both stay large.
-    const { turns, lifts, margin, least } = {
+    const { turns, lifts, margin, least, side: wish } = {
       turns: narrow ? [35, 50, 145, 130] : [62, 80, 100, 118], lifts: narrow ? [30, 38] : [20, 29], margin: narrow ? 0.80 : 0.70, least: 2.3, ...scene.view?.(narrow),
     };
     let best = null;
@@ -55,7 +59,7 @@ export class FightCamera {
           const back = new Vector3(Math.sin(angle) * Math.cos(lift / deg), Math.sin(lift / deg), Math.cos(angle) * Math.cos(lift / deg));
           const hidden = this.#hiding(back, pieces).length;
           const swing = Math.abs(turnTo(player, angle, 1) - player);
-          const score = hidden * 0.55 + swing * 0.75 + (lift - 20) * 0.02 + Math.abs(a - 90) * 0.004;
+          const score = hidden * 0.55 + swing * 0.75 + (lift - 20) * 0.02 + Math.abs(a - 90) * 0.004 + (wish && wish !== side ? 0.9 : 0);
           if (!best || score < best.score) best = { score, angle, lift, side, back };
         }
       }
@@ -66,9 +70,20 @@ export class FightCamera {
       scene.aim(angle, narrow);
       sample();
     }
-    view.plan(this.samples, [{ t: 0, v: [angle * deg - drift, lift + 3] }, { t: scene.hit, v: [angle * deg, lift] }, { t: Math.max(scene.hit + 0.5, scene.end), v: [angle * deg + drift * 0.6, lift + 3] }], { margin, least });
+    const { split } = this;
+    if (split === null) view.plan(this.samples, [{ t: 0, v: [angle * deg - drift, lift + 3] }, { t: scene.hit, v: [angle * deg, lift] }, { t: Math.max(scene.hit + 0.5, scene.end), v: [angle * deg + drift * 0.6, lift + 3] }], { margin, least });
+    else {
+      // Both pictures are taken from the same side, so what flies to the right goes on flying to the right.
+      view.plan(this.samples.filter(({ t }) => t < split), [{ t: 0, v: [angle * deg - drift, lift + 3] }, { t: split, v: [angle * deg, lift] }], { margin, least });
+      far.plan(this.samples.filter(({ t }) => t >= split), [{ t: split, v: [angle * deg - drift * 0.4, lift] }, { t: scene.end, v: [angle * deg + drift * 0.8, lift + 3] }], { margin, least });
+    }
     this.hiders = [...new Set([...this.#hiding(best.back, pieces), ...this.#covering(scene, pieces)])];
     return this.hiders;
+  }
+
+  /** The picture that is on at t. */
+  #at(t) {
+    return this.split !== null && t >= this.split ? this.far : this.view;
   }
 
   /** Which pieces stand between the fight and a camera that looks from `back`. */
@@ -103,7 +118,7 @@ export class FightCamera {
     };
     for (let i = 1; i < 10; i++) {
       const t = scene.end * i / 10;
-      view.film(t);
+      this.#at(t).film(t);
       proxy.updateMatrixWorld(true);
       proxy.matrixWorldInverse.copy(proxy.matrixWorld).invert();
       const fighters = scene.spots(t).map(frame).filter(Boolean);
@@ -125,7 +140,8 @@ export class FightCamera {
 
   /** seen: seconds since the start for the viewer; left: seconds until the end for the viewer. */
   film(t, seen, left, delta, shake) {
-    const { camera, view, saved, proxy } = this;
+    const { camera, saved, proxy } = this;
+    const view = this.#at(t);
     view.film(t);
     const out = smooth(seen / AWAY);
     const back = 1 - smooth(clamp01(left / HOME));

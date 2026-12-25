@@ -232,7 +232,7 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
         if (promotion) show.crown(attacker.color, goal);
       };
       try {
-        const stage = sceneFor({ attacker: one.fighter, victim: two.fighter, from, at, to: goal, clocks, fast, meteor: show.meteors[one.fighter.army] });
+        const stage = sceneFor({ attacker: one.fighter, victim: two.fighter, from, at, to: goal, clocks, fast, meteor: show.meteors[one.fighter.army], quiver: show.quivers[one.fighter.army] });
         stage.from0 = from;
         stage.at0 = at;
         one.fighter.settle(24);

@@ -115,7 +115,7 @@ class Page {
     }
     this.library.tidy(new Set(models.map((m) => m.mesh)));
     this.arena.mood(view === 'piece' ? army : null);
-    if (view === 'piece' && rank === 'bishop') this.show.prepare(army);
+    if (view === 'piece') this.show.prepare(army, rank);
     // Small and far away, dark armour needs more light to be told apart.
     this.picture.renderer.toneMappingExposure = { piece: 1.05, lineup: 1.25, board: 1.45 }[view];
     this.scene.fog.density = view === 'piece' ? 0.040 : 0.012; // these views stand far back
@@ -157,7 +157,9 @@ class Page {
   #widen() {
     const { camera, controls } = this;
     this.#narrow();
-    const sky = this.view === 'piece' ? this.show.sky : null;
+    if (this.view !== 'piece') return;
+    this.#beside();
+    const { sky } = this.show;
     if (!sky || sky.share <= 0) return;
     const up = Math.tan(MathUtils.degToRad(camera.fov / 2));
     const back = camera.position.clone().sub(controls.target);
@@ -177,6 +179,34 @@ class Page {
     const move = target.clone().addScaledVector(way, (far - back.length()) * sky.share);
     controls.target.add(target);
     camera.position.add(move);
+    camera.updateMatrixWorld();
+    this.wider = { target, move };
+  }
+
+  /** A queen shoots at something far ahead: look at the two of them from the side, then come back. */
+  #beside() {
+    const { target: post } = this.show;
+    if (!post || post.share <= 0) return;
+    const { camera, controls } = this;
+    const [actor] = this.actors;
+    const back = camera.position.clone().sub(controls.target);
+    const shot = actor.world(0, 0, 1).sub(actor.world(0, 0, 0));
+    const line = Math.atan2(shot.x, shot.z);
+    const now = Math.atan2(back.x, back.z);
+    const off = Math.atan2(Math.sin(now - line), Math.cos(now - line));
+    // An archer turns her breast to one side: that is where to look from.
+    const side = actor.army === 'ice' ? -1 : off < 0 ? -1 : 1;
+    const turn = side * MathUtils.clamp(side * off, 1.05, 1.75) - off;
+    const up = Math.tan(MathUtils.degToRad(camera.fov / 2));
+    const middle = actor.world(0, 0.95, 0).lerp(post.foot.clone().setY(actor.world(0, 0.95, 0).y), 0.5);
+    const wide = post.foot.distanceTo(actor.world(0, 0, 0)) * 0.95 + 1.9;
+    const far = Math.max(back.length(), wide / (2 * up * camera.aspect), 2.9 * actor.scale / (2 * up) + 0.8);
+    const target = middle.sub(controls.target).multiplyScalar(post.share);
+    const place = back.clone().applyAxisAngle(new Vector3(0, 1, 0), turn * post.share).setLength(MathUtils.lerp(back.length(), far, post.share));
+    const move = place.sub(back).add(target);
+    controls.target.add(target);
+    camera.position.add(move);
+    camera.lookAt(controls.target);
     camera.updateMatrixWorld();
     this.wider = { target, move };
   }

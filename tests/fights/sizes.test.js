@@ -11,7 +11,7 @@ import { board } from './load.js';
 const TYPES = ['k', 'q', 'r', 'n', 'b', 'p'];
 const COLORS = ['w', 'b'];
 /** Not part of a piece's height: weapons, what floats, and the wings of dragons. */
-const EXTRA = /^(lance|weapon|shield|ring|banner|flag|halo|arm|fore|finger|thumb|palm|nail)/;
+const EXTRA = /^(lance|weapon|shield|ring|banner|flag|halo|arm|fore|finger|thumb|palm|nail|limb|cord|nock|arrow|slide)/;
 
 /** Height of the body, height of everything, and how far it reaches from the middle. */
 function measure(group, mesh) {

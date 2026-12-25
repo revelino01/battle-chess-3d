@@ -120,11 +120,11 @@ describe('captures', () => {
     expect(errors).not.toHaveBeenCalled();
   });
 
-  it.each(['k', 'q', 'p'].flatMap((a) => TYPES.filter((v) => a !== 'p' || v !== 'p').flatMap((v) => COLORS.map((c) => [c, a, v]))))('the weapon of %s%s lands on the breast of %s', (color, type, other) => {
+  it.each(['k', 'p'].flatMap((a) => TYPES.filter((v) => a !== 'p' || v !== 'p').flatMap((v) => COLORS.map((c) => [c, a, v]))))('the weapon of %s%s lands on the breast of %s', (color, type, other) => {
     const { store } = world;
     const attacker = makeFighter(type, color, store.light.get(color + type));
     const victim = makeFighter(other, OTHER[color], store.light.get(OTHER[color] + other));
-    for (const from of type === 'q' ? ['d4', 'e4', 'e1', 'h8', 'a5'] : type === 'k' ? ['d4', 'e4', 'f5', 'f6'] : ['d4', 'f4', 'd6', 'f6']) {
+    for (const from of type === 'k' ? ['d4', 'e4', 'f5', 'f6'] : ['d4', 'f4', 'd6', 'f6']) {
       const stage = sceneFor({ attacker, victim, from: place(from), at: place('e5'), to: place('e5'), clocks, fast: false });
       stage.show(0);
       stage.show(stage.hit - 0.02);
@@ -196,6 +196,8 @@ describe('captures', () => {
         expect(cast[0].position.distanceTo(cast[1].position)).toBeGreaterThan(0.3);
         camera.updateMatrixWorld(true);
         for (const { position } of cast) {
+          // The enemy of a queen far away gets its own picture when the shot arrives.
+          if (a === 'q' && position.distanceTo(place(from)) > 0.5) continue;
           expect(Math.abs(position.y)).toBeLessThan(0.05);
           for (const y of [0.05, 0.9]) {
             const p = new Vector3(position.x, y, position.z).project(camera);
@@ -328,6 +330,6 @@ describe('sound', () => {
       loud.scene.remove(attacker.object, victim.object);
     }
     expect(played.size).toBeGreaterThan(4);
-    for (const name of played) expect(['step', 'swing', 'clash', 'hit', 'heavy', 'magic', 'blast', 'fall', 'move', 'rumble', 'impact', 'select']).toContain(name);
+    for (const name of played) expect(['step', 'swing', 'clash', 'hit', 'heavy', 'magic', 'blast', 'fall', 'move', 'rumble', 'impact', 'select', 'draw', 'loose', 'bolt', 'pierce', 'freeze', 'shatter', 'cleave', 'quake', 'erupt']).toContain(name);
   });
 });

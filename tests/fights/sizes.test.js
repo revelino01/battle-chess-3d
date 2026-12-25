@@ -20,12 +20,15 @@ function measure(group, mesh) {
   const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
   const extra = mesh.skeleton.bones.map((bone) => EXTRA.test(bone.name));
   const v = new Vector3();
-  const out = { tall: 0, high: 0, wide: 0, low: 9 };
+  const out = { tall: 0, high: 0, wide: 0, broad: 0, low: 9 };
   for (let i = 0; i < position.count; i++) {
     mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
     let main = 0;
     for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, main)) main = k;
-    if (!extra[skinIndex.getComponent(i, main)]) out.tall = Math.max(out.tall, v.y);
+    if (!extra[skinIndex.getComponent(i, main)]) {
+      out.tall = Math.max(out.tall, v.y);
+      out.broad = Math.max(out.broad, Math.abs(v.x));
+    }
     out.high = Math.max(out.high, v.y);
     out.low = Math.min(out.low, v.y);
     out.wide = Math.max(out.wide, Math.abs(v.x), Math.abs(v.z));
@@ -47,7 +50,7 @@ beforeAll(async () => {
     }
     sizes[color + type] = {
       tall: seen.reduce((sum, s) => sum + s.tall, 0) / seen.length, high: Math.max(...seen.map((s) => s.high)),
-      wide: Math.max(...seen.map((s) => s.wide)), low: Math.min(...seen.map((s) => s.low)),
+      wide: Math.max(...seen.map((s) => s.wide)), broad: Math.max(...seen.map((s) => s.broad)), low: Math.min(...seen.map((s) => s.low)),
     };
   }
 });
@@ -58,8 +61,8 @@ describe.each(COLORS)('the army of %s', (color) => {
     expect(Math.abs(sizes[color + type].tall - TALL[type])).toBeLessThan(0.02);
   });
 
-  it('has the rook as its widest person or tower', () => {
-    for (const type of ['k', 'q', 'b', 'p']) expect(sizes[`${color}r`].wide, type).toBeGreaterThan(sizes[color + type].wide);
+  it('has the rook as its broadest piece, seen from the front', () => {
+    for (const type of ['k', 'q', 'b', 'p', 'n']) expect(sizes[`${color}r`].broad, type).toBeGreaterThan(sizes[color + type].broad * 1.1);
   });
 
   it.each(TYPES)('%s stays inside its square and under the height the camera counts with', (type) => {

@@ -27,7 +27,7 @@ describe.each(ALL)('the files of the %s %s', (army, rank) => {
   });
 
   it('have the skeleton of the pawns, apart from cloth', () => {
-    const plain = (path) => bonesOf(open(path)).filter((n) => !/_\d+_\d+$/.test(n) && n !== 'ring').sort();
+    const plain = (path) => bonesOf(open(path)).filter((n) => !/_\d+_\d+$/.test(n) && !/^(ring|halo|halotwin|banner)$/.test(n)).sort();
     const pawn = plain('public/assets/duel/ice.glb');
     for (const light of [false, true]) expect(plain(pathOf(army, rank, light))).toEqual(pawn);
     expect(bonesOf(open(pathOf(army, rank, true)))).toEqual(bonesOf(open(pathOf(army, rank, false))));

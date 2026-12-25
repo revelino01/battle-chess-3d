@@ -20,7 +20,7 @@ export const RANK = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen'
 /** How tall each piece stands from its feet to its crown, in squares. */
 export const TALL = Object.fromEntries(Object.entries(RANK).map(([type, rank]) => [type, KING * SHARE[rank]]));
 /** The same with the lance, the staff, the banner and the halo. */
-export const HEIGHT = { p: 0.95, b: 1.42, q: 1.45, k: 1.66, n: 1.80, r: 1.31 };
+export const HEIGHT = { p: 0.95, b: 1.42, q: 1.36, k: 1.66, n: 1.80, r: 1.31 };
 /** From the middle of a person to what a weapon meets, in metres of the model. */
 const FRONT = 0.158;
 
@@ -151,6 +151,18 @@ export class Human extends Fighter {
     this.body.spin = other.body.spin;
   }
 
+  /** Bring the clothes nearer to how they hang on another body: `share` 1 is all the way. */
+  follow(other, share) {
+    this.body.cloths.forEach((cloth, i) => {
+      const from = other.body?.cloths[i];
+      if (from?.chains.length !== cloth.chains.length || from.rows !== cloth.rows) return;
+      cloth.chains.forEach((chain, c) => chain.forEach((node, r) => {
+        node.now.lerp(from.chains[c][r].now, share);
+        node.before.lerp(from.chains[c][r].before, share);
+      }));
+    });
+  }
+
   write(delta) {
     this.body.spin += delta * (this.haste ?? 1.4);
     this.body.update(delta);
@@ -166,14 +178,14 @@ export class Human extends Fighter {
     const speed = metres / Math.max(0.1, time);
     const hurry = clamp01((speed - 2.2) / 4);
     // Faster means longer steps first, and only then quicker ones.
-    const stride = mix(Math.max(0.5, Math.min(walk.stride * 1.12, metres)), Math.max(2.2, Math.min(5.2, speed / 3.0)), hurry);
+    const stride = walk.style.glide ? mix(Math.max(0.4, Math.min(walk.stride, metres)), 1.15, hurry) : mix(Math.max(0.5, Math.min(walk.stride * 1.12, metres)), Math.max(2.2, Math.min(5.2, speed / 3.0)), hurry);
     const key = `${stride.toFixed(2)} ${hurry.toFixed(2)}`;
     let run = this.runs.get(key);
     if (!run) {
       const { style } = walk;
       run = makeWalk({
-        ...style, stride, time: 1, down: Math.min(0.62, 1.15 / stride), lift: mix(0.06, 0.20, hurry), lean: mix(style.lean ?? 3, 17, hurry),
-        height: (style.height ?? 0.985) - 0.05 * hurry, bob: mix(style.bob ?? 0.018, 0.045, hurry),
+        ...style, stride, time: 1, down: Math.min(0.62, 1.15 / stride), lift: style.glide ? 0.03 : mix(0.06, 0.20, hurry), lean: mix(style.lean ?? 3, style.glide ? 7 : 17, hurry),
+        height: (style.height ?? 0.985) - 0.05 * hurry, bob: style.glide ? style.bob : mix(style.bob ?? 0.018, 0.045, hurry),
         arms: this.type === 'b' ? carryStaff : style.arms,
       });
       this.runs.set(key, run);
@@ -195,13 +207,14 @@ export class Human extends Fighter {
 
   /** When the body lies down, and from when to when it goes, in seconds after the blow. */
   get doom() {
+    if (this.type === 'q') return { down: 1.75, from: 1.70, to: 2.35, stiff: 0 }; // she takes her time
     return { down: 1.30, from: 1.25, to: 1.85, stiff: 0 };
   }
 
   /** Its own death. `after` seconds since the blow, `mark` the place that was hit. */
   die(after, mark) {
     const { death } = this.motions;
-    const lies = { p: 1.66, q: 1.52, b: 2.24, k: 1.52 }[this.type];
+    const lies = { p: 1.66, q: 2.45, b: 2.24, k: 1.52 }[this.type];
     const rate = lies / this.doom.down;
     this.body.mark(mark, 0.08 + 0.75 * smooth(after / 1.4));
     this.vanish((after - this.doom.from) / (this.doom.to - this.doom.from));

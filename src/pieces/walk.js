@@ -3,30 +3,31 @@ import { finish, REST } from './clip.js';
 
 const HEEL = 0.17; // from the ball of the foot back to the heel
 const STANCE = 0.62; // share of a cycle that a foot spends on the ground; less in a run
-const STRIKE = 0.30;
-const PUSH = 0.62;
+const STRIKE = 0.30; // how far the toes are up when the heel lands
+const PUSH = 0.62; // and the heel when the toes push off
 
 /**
  * One foot of an endless walk. The heel lands first and the foot rolls down over it;
  * the foot lies still; then the heel rises over the ball until the leg swings on.
  * `z` is measured along the path that is being walked.
  */
-export function stepAt(cycle, { stride, width, turnout, lift = 0.05, down: DOWN = STANCE }, sign) {
+export function stepAt(cycle, { stride, width, turnout, lift = 0.05, down: DOWN = STANCE, step: ROLL = 1 }, sign) {
+  const [strike, push] = [STRIKE * ROLL, PUSH * ROLL];
   const n = Math.floor(cycle);
   const k = cycle - n;
   const at = (i) => (i + DOWN / 2) * stride;
   const foot = { x: sign * width, yaw: sign * turnout, z: at(n), lift: 0, pitch: 0, moving: false };
   const land = DOWN * 0.177;
   if (k < land) {
-    foot.pitch = -STRIKE * (1 - smooth(k / land));
+    foot.pitch = -strike * (1 - smooth(k / land));
     foot.rolling = 'heel';
   } else if (k < DOWN) {
-    foot.pitch = PUSH * smooth((k - DOWN * 0.645) / (DOWN * 0.355)) ** 1.4;
+    foot.pitch = push * smooth((k - DOWN * 0.645) / (DOWN * 0.355)) ** 1.4;
     if (foot.pitch > 0) foot.rolling = 'toe';
   } else {
     const s = (k - DOWN) / (1 - DOWN);
     foot.z = mix(at(n), at(n + 1), smooth(s) * 0.75 + s * 0.25);
-    foot.pitch = mix(PUSH, -STRIKE, smooth(s * 1.15));
+    foot.pitch = mix(push, -strike, smooth(s * 1.15));
     foot.lift = lift * Math.sin(Math.PI * s) ** 1.1;
     foot.moving = true;
   }
@@ -37,7 +38,8 @@ export function stepAt(cycle, { stride, width, turnout, lift = 0.05, down: DOWN 
 
 /**
  * A walk. style: { time (two steps), stride (length of two steps), width, turnout, height,
- * bob, sway, twist, counter, roll, lean, down, base (a pose), arms(phase, pose) }.
+ * bob, sway, twist, counter, roll, lean, down, step (how much a foot rolls, 0..1), base (a pose),
+ * arms(phase, pose) }.
  */
 export function makeWalk(style) {
   const { time, stride, height = 0.985, bob = 0.018, sway = 0.028, twist = 7, counter = 6, roll = 2.5, lean = 3, down: DOWN = STANCE } = style;

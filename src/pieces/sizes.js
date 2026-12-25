@@ -9,8 +9,8 @@ export const SHARE = { king: 1, queen: 0.94, rook: 0.90, knight: 0.88, bishop: 0
 
 /** How tall the models stand at rest, in their own metres. tests/fights/sizes.test.js measures them. */
 export const STANDING = {
-  ice: { king: 2.153, queen: 2.115, rook: 3.427, knight: 2.555, bishop: 2.207, pawn: 1.944 },
-  volcano: { king: 2.148, queen: 2.173, rook: 3.180, knight: 2.603, bishop: 2.268, pawn: 1.930 },
+  ice: { king: 2.153, queen: 2.170, rook: 3.427, knight: 2.555, bishop: 2.207, pawn: 1.944 },
+  volcano: { king: 2.148, queen: 2.192, rook: 3.180, knight: 2.603, bishop: 2.268, pawn: 1.930 },
 };
 
 /** Squares for each metre of the model. */

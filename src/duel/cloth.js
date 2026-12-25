@@ -18,7 +18,7 @@ const BODIES = [
   ['pelvis', 'spine_03', 0.165], ['spine_03', 'neck_01', 0.150], ['thigh_l', 'calf_l', 0.115], ['thigh_r', 'calf_r', 0.115],
   ['calf_l', 'foot_l', 0.095], ['calf_r', 'foot_r', 0.095],
 ];
-const DEFAULTS = { bodies: BODIES, wind: 0.6, pull: 0.5, memory: 0, weave: 0.8, dense: false };
+const DEFAULTS = { bodies: BODIES, wind: 0.6, pull: 0.5, memory: 0, weave: 0.8, dense: false, drag: 0.965, round: 0, floor: 0.025 };
 
 /** Names of the nets in a skeleton: bones called <net>_<column>_<row>. */
 export function netsIn(names) {
@@ -36,8 +36,9 @@ export function netsIn(names) {
 /**
  * A net of bones that hangs like cloth from one bone of the fighter. Works in the
  * fighter's own space. Options: bodies, wind, pull (a steady draught from the front),
- * memory (0..1, how much it keeps the shape it was cut in), weave (sideways strength),
- * dense (also keep the cloth between its bones out of the body).
+ * memory (0..1, how much it keeps the shape it was cut in), weave (sideways strength), drag (of the air),
+ * dense (also keep the cloth between its bones out of the body), round (for a ring of chains, as in a
+ * gown: it always goes round both legs, at least this far from them, however fast she moves), floor (how low it may hang).
  */
 export class Cloth {
   constructor(fighter, name, { columns, rows }, options = {}) {
@@ -101,7 +102,7 @@ export class Cloth {
     }
   }
 
-  #step(dt, drag = 0.965) {
+  #step(dt, drag = this.drag) {
     this.time += dt;
     const gust = Math.sin(this.time * 1.7) * 0.5 + Math.sin(this.time * 3.1 + 1) * 0.3;
     for (const [c, chain] of this.chains.entries()) {
@@ -144,7 +145,60 @@ export class Cloth {
         for (let r = 1; r < chain.length; r++) {
           const { now } = chain[r];
           this.#push(now, push);
-          now.y = Math.max(now.y, 0.025);
+          now.y = Math.max(now.y, this.floor);
+        }
+      }
+      if (this.round && this.closed) this.#enclose();
+    }
+  }
+
+  /**
+   * Legs that move fast can get through a wall of cloth between two steps, and then they would stay
+   * outside. So every row of a gown is kept round them: each node on its own side of both legs.
+   */
+  #enclose() {
+    const { p, rest } = this.fighter;
+    if (p[this.anchor].y < 0.62) return; // whoever sits or lies has the cloth over the legs, not round them
+    const { chains, columns, rows } = this;
+    for (let r = 2; r <= rows; r++) {
+      let height = 0;
+      for (const chain of chains) height += chain[r].now.y / columns;
+      // Where the legs are at this height.
+      const legs = [];
+      for (const s of ['l', 'r']) {
+        const [hip, knee, foot, ball] = [p[`thigh_${s}`], p[`calf_${s}`], p[`foot_${s}`], p[`ball_${s}`]];
+        const [a, b] = height > knee.y ? [hip, knee] : [knee, foot];
+        const k = clamp01((a.y - height) / Math.max(0.05, a.y - b.y));
+        legs.push([a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k]);
+        if (height < foot.y + 0.16) legs.push([ball.x + (ball.x - foot.x) * 0.5, ball.z + (ball.z - foot.z) * 0.5]);
+      }
+      const cx = legs.reduce((sum, l) => sum + l[0], 0) / legs.length;
+      const cz = legs.reduce((sum, l) => sum + l[1], 0) / legs.length;
+      // How far this row has turned from where it was cut: in a spin the hem comes after the waist.
+      let [c, s] = [0, 0];
+      const middle = rest[this.anchor];
+      for (const chain of chains) {
+        const [hx, hz] = [chain[r].rest.x - middle.x, chain[r].rest.z - middle.z];
+        const [nx, nz] = [chain[r].now.x - cx, chain[r].now.z - cz];
+        const size = Math.hypot(hx, hz) * Math.max(0.05, Math.hypot(nx, nz));
+        c += (hx * nx + hz * nz) / size;
+        s += (hz * nx - hx * nz) / size;
+      }
+      const long = Math.hypot(c, s);
+      if (long < 1e-6) continue;
+      c /= long;
+      s /= long;
+      for (const chain of chains) {
+        const { now } = chain[r];
+        const [hx, hz] = [chain[r].rest.x - middle.x, chain[r].rest.z - middle.z];
+        const far = Math.hypot(hx, hz);
+        const [dx, dz] = [(hx * c + hz * s) / far, (hz * c - hx * s) / far];
+        let least = -Infinity;
+        for (const [x, z] of legs) least = Math.max(least, x * dx + z * dz);
+        const short = least + this.round - (now.x * dx + now.z * dz);
+        if (short > 0) {
+          now.x += dx * short;
+          now.z += dz * short;
         }
       }
     }

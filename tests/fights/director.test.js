@@ -131,7 +131,7 @@ describe('captures', () => {
       const goal = victim.target(place(from));
       stage.show(stage.hit - 0.001);
       const { along } = stage.blow;
-      expect(attacker.body.blade(along).distanceTo(goal)).toBeLessThan(type === 'q' ? 0.07 : 0.03);
+      expect(attacker.body.blade(along).distanceTo(goal)).toBeLessThan(0.03);
       // No higher than the shoulders of the victim: a blow over the head of a pawn is a miss.
       expect(attacker.body.blade(along).y).toBeLessThan(victim.tall * 0.80);
     }
@@ -283,12 +283,17 @@ describe('light and detailed models', () => {
     await calm();
     expect(twin.visible).toBe(true);
     expect(body.group.parent).toBeNull();
-    // Both have the same size and stand alike, so nobody sees the change.
+    // The two have the same size and stand alike, so nobody sees the change.
     const light = makeFighter('q', 'w', store.light.get('wq'));
-    for (const f of [light, body]) { f.put(0, 0, 0); f.idle(2); f.write(1 / 30); }
+    for (const f of [light, body]) { f.put(0, 0, 0); f.idle(2); f.settle(40); f.write(1 / 30); }
     const [a, b] = [outline(light.group), outline(body.group)];
     expect(a.max.distanceTo(b.max)).toBeLessThan(0.06);
     expect(a.min.distanceTo(b.min)).toBeLessThan(0.06);
+    // A gown that still flies is brought to rest on the way.
+    body.put(0.1, 0, 0);
+    body.follow(light, 1);
+    const hem = (f) => f.body.cloths[0].chains[0].at(-1).now;
+    expect(hem(body).distanceTo(hem(light))).toBeLessThan(1e-9);
     director.dispose();
     expect(store.ready.size).toBe(0);
     expect(scene.children.filter((c) => c !== attacker.object && c !== victim.object)).toHaveLength(0);

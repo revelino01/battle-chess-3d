@@ -91,7 +91,7 @@ class Victim {
  */
 const BLOWS = {
   k: { skip: 0.62, falls: [1.50, 1.77], leave: 2.45, along: 0.80, power: 1.3 },
-  q: { skip: 0.14, hit: 0.84, leave: 1.36, along: 0.96, power: 1, first: 0.54 },
+  q: { skip: 0.10, along: 0.92, power: 1 },
   b: { skip: 0.50, hit: 2.04, leave: 2.95, power: 1.1, cast: 1.56 },
   p: { skip: 0, along: 0.97, power: 0.9 },
 };
@@ -163,9 +163,11 @@ export class Strike {
     if (run) this.score.run(0, 0.20, from, spotNow, run);
     this.score.act(begin, run ? 0.24 : 0.30, attack, spotNow, yaw, { skip: blow.skip });
     this.leave = this.hit + Math.max(blow.leave - blow.hit, victim.doom.to - 0.78);
-    const last = spotNow.distanceTo(to);
+    // He goes on from where the blow has carried him.
+    const spotThen = spotNow.clone().addScaledVector(way, attack.at(Math.min(attack.end, blow.leave)).hips[2] * attacker.scale);
+    const last = spotThen.distanceTo(to);
     const walk = 0.56 + 0.16 * last;
-    this.score.run(this.leave, 0.26, spotNow, to, walk).stand(this.leave + walk - 0.24, 0.30, spot(to), home, clock);
+    this.score.run(this.leave, 0.26, spotThen, to, walk).stand(this.leave + walk - 0.24, 0.30, spot(to), home, clock);
     this.end = this.leave + walk + 0.10;
     this.body = new Victim(victim, at, from, clocks.victim, this.hit, { shove: attacker.type === 'k' ? 0.24 : 0.17 });
     this.slow = [{ from: this.hit - 0.07, to: this.hit + 0.10, rate: 0.30 }];

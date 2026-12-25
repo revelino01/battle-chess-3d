@@ -1,22 +1,23 @@
-"""The two queens: tall, quick and fully armoured, with a dagger in each hand.
+"""The two queens: a slim harness like jewellery over a wide gown that trails on the floor,
+a dagger in each hand, and a halo of floating splinters behind the head.
 
-Ice, the First Frost: a narrow fluted harness, a mail coif, a fan of long thin
-ice blades over the brow and a coat that opens over the legs and trails behind.
-Volcano, the Rising Plume: iron and stone on one side only, a spire of twisted
-black splinters like smoke that turned to glass, and a skirt torn into ribbons.
+Ice, the First Frost: a gown like frosted glass, a crystal veil and a crown of icicles that grow upwards.
+Volcano, the Rising Plume: dark cloth that glows at the hem and a crown of thin obsidian spires.
 """
 import numpy as np
 
 import ice
 import volcano
 from ice import CRYSTAL, EDGE, LEATHER, MAIL, STEEL, arm_hole, bell, blade_sheet, edged, neck_hole
-from kit import coif, haft, helm, lathe, main_hand, net, off_hand, skirt_shape, wrap
+from kit import coif, haft, helm, lathe, main_hand, net, off_hand, wrap
 from mesh import crystal, ramp, shard, sheet, slabs, solid, unit
 from outfit import TAU, Outfit, mix, set_in
 from volcano import DARK, IRON, LAVA, ROCK, zigzag
 
 OBSIDIAN = 'obsidian'
 BLADE = 0.50
+# The gown: where it begins, and how far its hem stands from the middle in front, beside and behind.
+WAIST, HEM = 1.045, (0.40, 0.46, 0.72)
 
 
 def both_hands(o, make):
@@ -38,14 +39,67 @@ def shoulder_frame(o, side='l', rise=0.75):
     return joint, axis, across, unit(ahead - (ahead @ across) * across)
 
 
-def leaf(o, name, material, middle, half, top, long, *, lift=0.040, flare=0.045, columns=8, rows=7, mirror=True, bone='tasset_l', ornament=None, sharp=1.25, keel=0.010):
-    """A long pointed plate that hangs from the hip. middle and half in degrees, top and long along the thigh."""
+def gown(o, material, ornament, *, folds=13, depth=0.017, seed=0.0, hem=None, columns=78):
+    """A bell from the waist to the floor that runs out into a train, and the net of bones that moves it."""
+    front, side, back = HEM
+
     def place(u, v):
-        a = np.radians(middle + half * (2 * u - 1) * (1 - 0.35 * v))
-        return o.thigh.point(a, top + long * v, lift + flare * v + keel * np.exp(-np.abs(2 * u - 1) / 0.22))
-    part = sheet(name, material, place, columns, rows, bone=bone, mirror=mirror, ornament=ornament, crease=30)
-    part.clip(lambda p: 1 - ramp(p.param[:, 1], 0.45, 1.0) ** sharp - np.abs(2 * p.param[:, 0] - 1) - 0.0)
+        a = np.asarray(u, float) * TAU - np.pi
+        v = np.asarray(v, float)
+        c, s = np.cos(a), np.sin(a)
+        top = o.torso.point(a, np.full_like(a, o.y(WAIST)), 0.012)
+        ahead = np.where(c > 0, front, 0.40 + (back - 0.40) * np.clip(-c, 0, 1) ** 2.0)
+        floor = np.stack([side * s, 0 * a, ahead * c], -1)
+        # Close over the hips, then wider and wider; the train lies flat for its last part.
+        lies = 0.20 * np.clip(-c, 0, 1) ** 2.0
+        k = 0.34 * v + 0.66 * v ** 1.9
+        fall = np.clip(v / (1 - lies), 0, 1)
+        p = top + (floor - top * [1, 0, 1]) * k[..., None]
+        p[..., 1] = mix(WAIST, 0.030, fall)
+        fold = np.sin(a * folds + seed + 0.7 * np.sin(a * 3 + seed)) + 0.35 * np.sin(a * folds * 2 + 1.1)
+        out = np.stack([s, 0 * a, c], -1)
+        return p + out * (depth * ramp(v, 0.02, 0.45) * (0.45 + 0.75 * v) * fold)[..., None]
+    skin = net(o, 'gown', 'pelvis', place, 12, 6, closed=True)
+    part = sheet('gown', material, place, columns, 18, flip=True, bone=skin, crease=180, ornament=ornament, density=0.72)
+    if hem:
+        part.clip(hem)
+    o.add(part)
+    return place, skin
+
+
+def over_gown(o, name, material, place, skin, inside, *, off=0.010, columns=30, rows=14, span=(0, 1, 0, 1), **options):
+    """Something sewn on the gown: inside(p) > 0 keeps cloth. It moves exactly as the gown does."""
+    u0, u1, v0, v1 = span
+
+    def raised(u, v):
+        u, v = mix(u0, u1, u), mix(v0, v1, v)
+        p = place(u, v)
+        a = u * TAU - np.pi
+        return p + np.stack([np.sin(a), 0.35 + 0 * a, np.cos(a)], -1) * off
+    part = sheet(name, material, raised, columns, rows, flip=True, bone=skin, crease=180, **options)
+    if inside:
+        part.clip(inside)
+    o.add(part)
     return part
+
+
+def under_gown(o):
+    """Nobody sees what is under a gown but her boots and calves."""
+    for part in o.parts:
+        if part.name == 'trousers':
+            part.faces = [f for f in part.faces if part.verts[list(f), 1].max() < 0.72]
+            part.compact()
+
+
+def halo(o, make, count, radius, *, half=128, middle=(0, 1.70, -0.235)):
+    """Splinters that float in a half circle behind her head; two bones let them sway against each other."""
+    middle = np.array(middle)
+    o.body.add_bone('halo', 'spine_03', middle, middle + [0, 0.2, 0])
+    o.body.add_bone('halotwin', 'spine_03', middle, middle + [0, 0.2, 0])
+    for k in range(count):
+        a = np.radians(mix(-half, half, k / (count - 1)))
+        out = np.array([np.sin(a), np.cos(a), 0])
+        o.add(make(k, a, middle + out * radius, out, 'halo' if k % 2 == 0 else 'halotwin'))
 
 
 def over_back(a, height):
@@ -80,8 +134,10 @@ def build_ice(body):
     ice_waist(o)
     ice_shoulders(o)
     ice.arms(o)
-    ice.legs(o)
+    o.boots(LEATHER, LEATHER, 0.34)
+    under_gown(o)
     ice_head(o)
+    ice_halo(o)
     ice_daggers(o)
     return o
 
@@ -131,55 +187,65 @@ def ice_chest(o):
 
 def ice_waist(o):
     y = o.y
-    for k, (low, high, bone) in enumerate(((1.085, 1.205, 'spine_01'), (1.035, 1.105, 'pelvis'))):
-        lame = o.plate('lame', STEEL, o.torso, (-180, 180), (y(low), y(high)), lambda a, t, k=k, low=low: 0.009 + 0.006 * k + 0.010 * ramp(-np.cos(a), -0.4, 0.3) + 0.012 * ramp(t * 0.67 + 0.95, low + 0.03, low), 30, 2, bone=bone)
-        lame.clip(lambda p, low=low: p.verts[:, 1] - low - 0.012 + 0.018 * np.exp(-np.abs(wrap(p.param[:, 0] * TAU - np.pi)) / 0.4))
-        edged(o, lame, rim=0.004, width=0.004, height=0.002, only=lambda q, low=low: q[1] < low + 0.03)
+    lame = o.plate('lame', STEEL, o.torso, (-180, 180), (y(1.075), y(1.205)), lambda a, t: 0.010 + 0.010 * ramp(-np.cos(a), -0.4, 0.3), 30, 2, bone='spine_01')
+    edged(o, lame, rim=0.004, width=0.004, height=0.002)
+    place, skin = gown(o, 'frostglass', 'ice-gown', seed=0.4, hem=lambda p: 1 - 0.035 * np.abs(np.sin(p.param[:, 0] * TAU * 9)) - p.param[:, 1])
 
-    # A girdle that sits low on the hips.
-    def girdle(a, t):
-        return 0.034 + 0.004 * np.cos(a * 2)
-    belt = o.plate('belt', LEATHER, o.torso, (-180, 180), (y(0.982), y(1.040)), girdle, 32, 1, bone='pelvis', ornament='belt')
-    edged(o, belt, rim=0.012, width=0.006, height=0.003)
-    front = o.torso.point(np.array(0.0), np.array(y(1.005)), 0.038)
-    o.add(solid('buckle', EDGE, [front + np.array([x * k, yy * k, z]) for k, z in ((1, 0), (0.70, 0.012)) for x, yy in ((0, 0.052), (0.040, 0.020), (0.030, -0.030), (0, -0.095), (-0.030, -0.030), (-0.040, 0.020))], bone='pelvis'))
-    o.add(solid('gem', CRYSTAL, [front + np.array(v) for v in ((0, 0.026, 0.010), (0.015, 0.004, 0.010), (0, -0.056, 0.010), (-0.015, 0.004, 0.010), (0, -0.004, 0.026))], bone='pelvis'))
-
-    # The coat: open over both legs, cut high in front and trailing behind.
-    def low(a):
-        return 0.115 + 0.50 * np.clip(np.cos(a), 0, 1) ** 1.3 + 0.05 * np.abs(np.sin(a))
-    place = skirt_shape(o, 1.005, low, start=0.020, flare=0.085, folds=8, early=0.032, depth=0.014, legs=0.030)
-    skin = net(o, 'skirt', 'pelvis', place, 9, 4, closed=True)
-    coat = sheet('coat', ice.CLOTH, place, 54, 9, flip=True, bone=skin, crease=180, ornament='ice-coat', density=0.85)
-    coat.clip(lambda p: np.abs(p.param[:, 0] - 0.5) - 0.075 - 0.040 * p.param[:, 1])
-    coat.clip(lambda p: 1 - 0.12 * np.abs(np.sin(p.param[:, 0] * TAU * 7)) - p.param[:, 1])
-    o.add(coat)
-    for band in coat.trim(0.010, 0.004, EDGE, only=lambda q: q[1] < 0.90, crease=180):
+    # A long blue panel in front, and steel lace along the hem.
+    panel = over_gown(o, 'panel', ice.CLOTH, place, skin, lambda p: 0.93 - 0.10 * np.abs(2 * p.param[:, 0] - 1) - p.param[:, 1], span=(0.445, 0.555, 0.02, 1), columns=8, rows=16, ornament='ice-coat', density=1.0)
+    for band in panel.trim(0.009, 0.004, EDGE, only=lambda q: q[1] < 1.0, crease=180):
         band.bone = skin
         o.add(band)
 
-    # Long leaves of steel over the hips.
-    for name, middle, half, top, long, lift in (('petal-back', -128, 26, 0.02, 0.56, 0.050), ('petal-side', -84, 27, 0.00, 0.74, 0.060), ('petal-front', -38, 25, 0.02, 0.56, 0.050)):
-        edged(o, leaf(o, name, STEEL, middle, half, top, long, lift=lift, ornament='ice-tasset'), rim=0.005, width=0.005, height=0.0025)
+    # A girdle of small steel leaves, longest over the hips.
+    count = 14
+    for k in range(count):
+        a0 = (k + 0.5) / count * TAU - np.pi
+        long = 0.125 + 0.075 * abs(np.sin(a0)) ** 2
+
+        def petal(u, v, a0=a0, long=long):
+            half = 0.30 * np.sin(np.pi * np.clip(0.26 + 0.74 * v, 0, 1)) ** 0.8
+            a = a0 + (2 * u - 1) * half
+            p = place((a + np.pi) / TAU % 1.0, 0 * a + 0.0)
+            q = place((a + np.pi) / TAU % 1.0, 0 * a + long * v)
+            out = np.stack([np.sin(a), 0 * a, np.cos(a)], -1)
+            w = p + (q - p) * [1, 0, 1] + out * (0.016 + 0.016 * v + 0.006 * np.exp(-np.abs(2 * u - 1) / 0.25))[..., None]
+            w[..., 1] = 1.070 - long * v
+            return w
+        edged(o, sheet('petal', STEEL, petal, 5, 4, flip=True, bone='pelvis', ornament='ice-leaf', crease=30), rim=0.004, width=0.004, height=0.002)
+
+    def girdle(a, t):
+        return 0.030 + 0.003 * np.cos(a * 2)
+    belt = o.plate('belt', EDGE, o.torso, (-180, 180), (y(1.050), y(1.088)), girdle, 32, 1, bone='pelvis', ornament='belt')
+    edged(o, belt, rim=0.010, width=0.005, height=0.003)
+    front = o.torso.point(np.array(0.0), np.array(y(1.065)), 0.036)
+    o.add(solid('buckle', EDGE, [front + np.array([x * k, yy * k, z]) for k, z in ((1, 0), (0.70, 0.012)) for x, yy in ((0, 0.046), (0.036, 0.018), (0.028, -0.026), (0, -0.080), (-0.028, -0.026), (-0.036, 0.018))], bone='pelvis'))
+    o.add(solid('gem', CRYSTAL, [front + np.array(v) for v in ((0, 0.024, 0.010), (0.014, 0.004, 0.010), (0, -0.050, 0.010), (-0.014, 0.004, 0.010), (0, -0.004, 0.026))], bone='pelvis'))
 
 
 def ice_shoulders(o):
     joint, axis, across, ahead = shoulder_frame(o)
-    # Three leaves, one over the other; the points stand off the arm like wing feathers.
-    layers = ((-0.070, 0.098, 0.105, 104, 0.020, 'pauldron_l'), (0.030, 0.145, 0.094, 92, 0.026, 'pauldron_l'), (0.085, 0.205, 0.084, 84, 0.030, 'upperarm_l'))
+    # Three narrow leaves that lie close to the arm, and one crystal.
+    layers = ((-0.066, 0.075, 0.090, 96, 0.008, 'pauldron_l'), (0.040, 0.120, 0.078, 86, 0.010, 'pauldron_l'), (0.090, 0.165, 0.071, 78, 0.012, 'upperarm_l'))
     for k, (s0, s1, radius, half, flare, bone) in enumerate(layers):
         def place(u, v):
             a, s = np.radians(mix(-half, half, u)), mix(s0, s1, v)
             crown = np.sqrt(np.clip(1 - np.clip(1 - v / 0.6, 0, 1) ** 2.2 * 0.92, 0.02, 1)) if k == 0 else 1.0
-            r = radius * crown + flare * v ** 2 + 0.010 * np.exp(-np.abs(a) / 0.16)
+            r = radius * crown + flare * v ** 2 + 0.008 * np.exp(-np.abs(a) / 0.16)
             return joint + s[..., None] * axis + (r * np.cos(a))[..., None] * across + (r * 1.06 * np.sin(a))[..., None] * ahead
         part = sheet(f'pauldron-{k}', STEEL, place, 16, 6 if k == 0 else 4, bone=bone, mirror=True, ornament='ice-pauldron')
         part.clip(lambda p: 1 - p.param[:, 1] - 0.62 * np.abs(2 * p.param[:, 0] - 1) ** 0.9)
-        edged(o, part, rim=0.005, width=0.005, height=0.0025)
-    rng = np.random.default_rng(61)
-    for s, a, tall in ((-0.040, 0.00, 0.150), (-0.004, 0.10, 0.115), (0.030, 0.02, 0.080)):
-        foot = joint + s * axis + 0.096 * (np.cos(a) * across + np.sin(a) * ahead)
-        o.add(crystal('spine', CRYSTAL, foot, unit(across * 0.55 + np.array([0.15, 1.0, -0.30])), tall, 0.0125, depth=0.0060, shoulder=0.45, side=axis, rng=rng, bone='pauldron_l', mirror=True))
+        edged(o, part, rim=0.004, width=0.004, height=0.002)
+
+    # The high collar: a fan of steel leaves behind the neck, open in front.
+    def fan(u, v):
+        a = np.radians(mix(-126, 126, u)) + np.pi
+        r = 0.098 + 0.105 * v ** 1.2
+        lift = 0.155 + 0.050 * np.clip(-np.cos(a), 0, 1)
+        return np.stack([1.10 * r * np.sin(a), 1.530 + lift * v, -0.012 - 0.018 * v + r * np.cos(a)], -1)
+    part = sheet('collar-fan', STEEL, fan, 44, 5, flip=True, bone='spine_03', ornament='ice-crown', density=1.2)
+    part.clip(lambda p: 0.66 + 0.34 * np.abs(np.sin(p.param[:, 0] * np.pi * 7)) ** 0.7 - p.param[:, 1])
+    edged(o, part, rim=0.004, width=0.005, height=0.0025)
 
 
 def ice_head(o):
@@ -193,23 +259,49 @@ def ice_head(o):
 
     helm(o, STEEL, lambda a, b: 0.027 + 0.007 * np.exp(-a / 7) * ramp(b, -4, 14) + 0.008 * bell(b, 17, 7) + 0.008 * bell(a, 62, 14) * ramp(b, 5, -25), brow, lambda a: np.interp(a, [0, 40, 60, 100, 180], [-20, -44, -44, -10, 4]), columns=48, rows=16, ornament='ice-helm', trim=EDGE, rim=0.006)
 
-    # The fan: thin blades of ice side by side, tallest over the brow.
+    # The crown: a narrow ring of icicles that grow upwards, the longest over the brow.
     rng = np.random.default_rng(88)
+
     def base(u, v):
-        a = np.radians(mix(-84, 84, u))
-        p = o.head.point(a, np.radians(np.interp(v, [0, 1], [22, 36])) + 0 * a, 0.036)
-        return p + np.stack([0 * a, 0.022 * v * np.cos(a) + 0.014 * v, 0.012 * v], -1)
-    hoop = sheet('crown', STEEL, base, 40, 3, bone='head', density=1.7, ornament='ice-crown')
-    hoop.clip(lambda p: 1 - 0.30 * np.abs(np.sin((p.param[:, 0] - 0.5) * np.pi * 9)) - p.param[:, 1])
-    edged(o, hoop, rim=0.008, width=0.005, height=0.003)
-    for k in range(-5, 6):
-        a = np.radians(15.5 * k)
-        foot = o.head.point(np.array(a), np.radians(np.array(26.0)), 0.034)
-        tall = 0.345 * np.cos(a * 0.86) ** 1.15 * (1.0 if k % 2 == 0 else 0.80) + 0.030
-        way = unit([np.sin(a) * 0.80, 1.0 - 0.10 * abs(np.sin(a)), -0.16 + 0.05 * np.cos(a)])
-        o.add(crystal('fan', CRYSTAL, foot - way * 0.02, way, tall, 0.0165, depth=0.0062, shoulder=0.60, side=unit(np.cross(way, (0, 0, 1.0))), rng=rng, bone='head', density=1.2))
+        a = u * TAU - np.pi
+        p = o.head.point(a, np.radians(np.interp(v, [0, 1], [24, 40])) + 0 * a, 0.034)
+        return p + np.stack([0 * a, 0.020 * v, 0 * a], -1)
+    hoop = sheet('crown', STEEL, base, 48, 3, bone='head', density=1.7, ornament='ice-crown')
+    hoop.clip(lambda p: 1 - 0.30 * np.abs(np.sin((p.param[:, 0] - 0.5) * np.pi * 11)) - p.param[:, 1])
+    edged(o, hoop, rim=0.007, width=0.005, height=0.003)
+    middle = o.head.middle
+    count = 13
+    for k in range(count):
+        a = wrap(np.array(k / count * TAU))
+        front = 0.5 + 0.5 * np.cos(a)
+        foot = o.head.point(np.array(a), np.radians(np.array(36.0)), 0.026)
+        tall = (0.120 + 0.275 * front ** 1.8) * (1.0 if k % 2 == 0 else 0.66)
+        way = unit([0.10 * np.sin(a), 1.0, -0.10 + 0.05 * np.cos(a)])
+        o.add(crystal('icicle', CRYSTAL, foot - way * 0.02, way, tall, 0.0130, depth=0.0085, shoulder=0.42, side=unit(np.cross(way, (np.sin(a), 0, np.cos(a)))), rng=rng, bone='head', density=1.2))
     gem = o.head.point(np.array(0.0), np.radians(np.array(17.0)), 0.044)
     o.add(solid('gem', CRYSTAL, [gem + np.array(v) for v in ((0, 0.022, -0.004), (0.010, 0.002, 0), (-0.010, 0.002, 0), (0, -0.030, 0.0), (0, 0, 0.012))], bone='head'))
+
+    # The veil: strips of thin crystal from the back of the crown down to the waist.
+    def veil(u, v):
+        x = mix(-1, 1, np.asarray(u, float))
+        v = np.asarray(v, float)
+        a = np.pi + x * 1.25
+        r = 0.120 + 0.030 * ramp(v, 0.0, 0.25) + 0.115 * v
+        yy = mix(middle[1] + 0.075, 1.060, v)
+        return np.stack([r * np.sin(a) * (1 + 0.35 * v), yy, middle[2] - 0.050 - 0.105 * ramp(v, 0.10, 0.45) + r * np.cos(a) * (1 - 0.35 * v)], -1)
+    skin = net(o, 'veil', 'head', veil, 5, 5)
+    strips = sheet('veil', 'frostglass', veil, 40, 12, flip=True, bone=skin, crease=180, ornament='ice-veil', density=0.8)
+    strips.clip(lambda p: np.abs(np.sin(p.param[:, 0] * np.pi * 5)) - 0.10 - 0.55 * ramp(p.param[:, 1], 0.55, 1.0) - 0.30 * ramp(p.param[:, 1], 0.92, 1.0))
+    o.add(strips)
+
+
+def ice_halo(o):
+    rng = np.random.default_rng(41)
+
+    def make(k, a, at, out, bone):
+        long = (0.205 if k % 2 == 0 else 0.120) * (1 - 0.22 * abs(a) / 2.2)
+        return crystal('halo-shard', CRYSTAL, at - out * long * 0.35, out, long, 0.0215 if k % 2 == 0 else 0.016, depth=0.0095, shoulder=0.50, side=(np.cos(a), -np.sin(a), 0), rng=rng, bone=bone, density=1.2)
+    halo(o, make, 15, 0.335)
 
 
 def ice_daggers(o):
@@ -243,8 +335,10 @@ def build_volcano(body):
     volcano_waist(o)
     volcano_shoulders(o)
     volcano.arms(o)
-    volcano.legs(o)
+    o.boots(LEATHER, LEATHER, 0.34)
+    under_gown(o)
     volcano_head(o)
+    volcano_halo(o)
     volcano_daggers(o)
     return o
 
@@ -290,78 +384,54 @@ def volcano_chest(o):
 
 def volcano_waist(o):
     y = o.y
-    lame = o.plate('lame', IRON, o.torso, (-180, 180), (y(1.035), y(1.200)), lambda a, t: 0.008 + 0.010 * ramp(-np.cos(a), -0.4, 0.3) + 0.016 * ramp(t * 0.67 + 0.95, 1.10, 1.035), 30, 4, bone='spine_01')
-    lame.clip(lambda p: p.verts[:, 1] - 1.035 - 0.030 * zigzag(p.param[:, 0], 240, 11))
+    lame = o.plate('lame', IRON, o.torso, (-180, 180), (y(1.065), y(1.200)), lambda a, t: 0.010 + 0.010 * ramp(-np.cos(a), -0.4, 0.3), 30, 3, bone='spine_01')
     edged(o, lame, rim=0.005, trim=None)
 
-    # Two belts, both slung low, that cross on the right hip.
-    for k, (tilt, off) in enumerate(((0.16, 0.030), (-0.12, 0.038))):
-        def slung(u, v):
-            a = u * TAU - np.pi
-            p = o.torso.point(a, np.full_like(a, y(1.005)), off)
-            p[..., 1] = 1.004 + tilt * p[..., 0] + 0.046 * (v - 0.5)
-            return p
-        belt = sheet('belt', LEATHER, slung, 30, 1, bone='pelvis', ornament='belt')
-        edged(o, belt, rim=0.010, width=0.005, height=0.003, trim=IRON)
-    front = o.torso.point(np.array(-0.45), np.array(y(1.005)), 0.044)
-    o.add(shard('buckle', OBSIDIAN, front + np.array([0, 0.040, -0.006]), (0.12, -1, 0.12), 0.130, 0.030, 0.018, rng=np.random.default_rng(5), bone='pelvis'))
+    def torn(p):
+        return 1 - 0.060 * zigzag(p.param[:, 0], 277, 26) - p.param[:, 1]
+    place, skin = gown(o, 'embercloth', 'volcano-gown', folds=11, depth=0.021, seed=2.0, hem=torn)
 
-    # The skirt runs from the left knee down to the right heel, in ribbons.
-    def low(a):
-        return 0.36 + 0.20 * np.sin(a - 0.25) + 0.12 * np.clip(np.cos(a), 0, 1) ** 2
-    place = skirt_shape(o, 1.000, low, start=0.020, flare=0.095, folds=7, early=0.032, seed=2.0, legs=0.030)
-    skin = net(o, 'skirt', 'pelvis', place, 9, 4, closed=True)
-    cloth = sheet('coat', volcano.CLOTH, place, 66, 10, flip=True, bone=skin, crease=180, ornament='volcano-queen-skirt', density=0.9)
-
-    def ribbons(p):
+    # A darker cloth over it, open in front and cut in long points, lined with iron.
+    def points(p):
         u, v = p.param[:, 0], p.param[:, 1]
-        out = 1 - 0.30 * zigzag(u, 277, 11) - v
-        for at, start, wide in ((0.41, 0.0, 0.070), (0.585, 0.10, 0.045), (0.16, 0.45, 0.024), (0.28, 0.38, 0.022), (0.72, 0.42, 0.024), (0.86, 0.50, 0.026)):
-            out = np.minimum(out, np.abs(u - at + 0.010 * np.sin(v * 11 + at * 30)) - wide * ramp(v, start - 0.02, 0.95) - (0.030 if start == 0 else 0) + (v < start) * 1.0)
-        return out
-    cloth.clip(ribbons)
-    o.add(cloth)
+        return np.minimum(np.abs(u - 0.5) - 0.030 - 0.105 * v, 0.88 - 0.34 * np.abs(np.sin(u * np.pi * 7)) ** 0.8 - v)
+    over = over_gown(o, 'overgown', 'charcloth', place, skin, points, span=(0, 1, 0.0, 0.86), off=0.012, columns=64, rows=12, ornament='volcano-queen-skirt', density=0.8)
+    for band in over.trim(0.008, 0.004, IRON, only=lambda q: q[1] < 1.0, crease=180):
+        band.bone = skin
+        o.add(band)
 
-    # Iron on the hips: three broken blades on the right, one short one on the left.
-    for side, plates in (('r', ((-120, 28, 0.62), (-72, 28, 0.78), (-28, 24, 0.52))), ('l', ((-84, 34, 0.42),))):
-        for k, (middle, half, long) in enumerate(plates):
-            part = leaf(o, 'tasset', IRON, middle, half, 0.0, long, lift=0.050 + 0.007 * (k % 2), flare=0.048, mirror=False, bone=f'tasset_{side}', ornament='volcano-plate', sharp=0.9)
-            part.clip(lambda p, k=k: 1 - 0.22 * zigzag(p.param[:, 1], 250 + k, 5) - np.abs(2 * p.param[:, 0] - 1))
-            if side == 'r':
-                part.verts = part.verts * [-1, 1, 1]
-                part.faces = [f[::-1] for f in part.faces]
-            edged(o, part, rim=0.008, trim=None)
-    o.add(shard('tasset-shard', OBSIDIAN, o.thigh.point(np.radians(np.array(-84.0)), np.array(0.05), 0.070), (0.42, -1, 0.0), 0.19, 0.036, 0.016, side=(0, 0, 1), rng=np.random.default_rng(6), bone='tasset_l'))
+    # A girdle that is a row of splinters, longest over the hips.
+    rng = np.random.default_rng(96)
+    count = 17
+    for k in range(count):
+        a = (k + 0.5) / count * TAU - np.pi
+        long = 0.105 + 0.085 * abs(np.sin(a)) ** 2 + (0.05 if k == count // 2 else 0)
+        foot = place(np.array((a + np.pi) / TAU), np.array(0.0)) + np.array([np.sin(a), 0, np.cos(a)]) * 0.022
+        o.add(shard('splinter', OBSIDIAN if k % 2 == 0 else IRON, foot, unit([np.sin(a) * 0.42, -1.0, np.cos(a) * 0.42]), long, 0.027, 0.012, side=(np.cos(a), 0, -np.sin(a)), rng=rng, bone='pelvis'))
+    belt = o.plate('belt', IRON, o.torso, (-180, 180), (y(1.046), y(1.086)), lambda a, t: 0.032, 30, 1, bone='pelvis', ornament='volcano-crown')
+    edged(o, belt, rim=0.010, trim=None)
 
 
 def volcano_shoulders(o):
-    # The right shoulder carries a wing of long splinters, swept up and back.
-    joint, axis, across, ahead = shoulder_frame(o, 'r')
-
-    def cap(u, v):
-        a, s = np.radians(mix(-108, 108, u)), mix(-0.080, 0.080, v)
-        r = 0.103 * np.sqrt(np.clip(1 - np.clip(1 - v, 0, 1) ** 2.2 * 0.92, 0.02, 1))
-        return joint + s[..., None] * axis + (r * np.cos(a))[..., None] * across + (r * 1.06 * np.sin(a))[..., None] * ahead
-    o.add(sheet('shoulder-glow', LAVA, cap, 12, 6, flip=True, bone='pauldron_r'))
-    o.add(slabs('shoulder-slabs', ROCK, lambda u, v: cap(1 - u, v), (0.38, 0.18), 22, 0.017, np.random.default_rng(94), gap=0.0055, bone='pauldron_r', density=1.1))
-    rng = np.random.default_rng(95)
-    for s, a, tall, width in ((-0.060, 0.10, 0.180, 0.026), (-0.030, -0.12, 0.270, 0.031), (0.004, -0.26, 0.225, 0.028), (0.036, -0.40, 0.160, 0.024), (-0.030, -0.80, 0.150, 0.023)):
-        foot = joint + s * axis + 0.098 * (np.cos(a) * across + np.sin(a) * ahead)
-        o.add(shard('wing-shard', OBSIDIAN, foot, unit(across * 0.55 + np.array([-0.10, 0.90, -0.62])), tall, width, width * 0.45, side=axis, rng=rng, bend=0.10, bone='pauldron_r'))
-
-    # The left has only plain lames, so that arm is free.
-    for side, spans in (('l', ((-0.070, 0.075, 0.098), (0.045, 0.125, 0.086), (0.095, 0.175, 0.078))), ('r', ((0.070, 0.160, 0.086),))):
+    for side in 'lr':
         joint, axis, across, ahead = shoulder_frame(o, side)
-        for k, (s0, s1, radius) in enumerate(spans):
-            first = side == 'l' and k == 0
-
+        for k, (s0, s1, radius) in enumerate(((-0.066, 0.070, 0.091), (0.045, 0.118, 0.079), (0.092, 0.160, 0.071))):
             def lame(u, v):
                 a, s = np.radians(mix(-100, 100, u)), mix(s0, s1, v)
-                r = radius * (np.sqrt(np.clip(1 - np.clip(1 - v, 0, 1) ** 2.2 * 0.92, 0.02, 1)) if first else 1.0) + 0.013 * v
+                r = radius * (np.sqrt(np.clip(1 - np.clip(1 - v, 0, 1) ** 2.2 * 0.92, 0.02, 1)) if k == 0 else 1.0) + 0.010 * v
                 return joint + s[..., None] * axis + (r * np.cos(a))[..., None] * across + (r * 1.05 * np.sin(a))[..., None] * ahead
-            part = sheet('shoulder-iron', IRON, lame, 14, 6 if first else 3, flip=side == 'r', bone=f'pauldron_{side}' if first or (side, k) == ('l', 1) else f'upperarm_{side}', ornament='volcano-plate')
-            part.clip(lambda p, k=k: 1 - 0.40 * zigzag(p.param[:, 0], 260 + k, 4) - p.param[:, 1])
-            edged(o, part, rim=0.007, trim=None)
+            part = sheet('shoulder-iron', IRON, lame, 14, 6 if k == 0 else 3, flip=side == 'r', bone=f'pauldron_{side}' if k < 2 else f'upperarm_{side}', ornament='volcano-plate')
+            part.clip(lambda p, k=k: 1 - 0.50 * np.abs(2 * p.param[:, 0] - 1) - 0.12 * zigzag(p.param[:, 0], 260 + k, 6) - p.param[:, 1])
+            edged(o, part, rim=0.006, trim=None)
+
+    # The high collar: upright splinters round the back of the neck, thin as fingers.
+    rng = np.random.default_rng(95)
+    for k in range(13):
+        a = np.pi + np.radians(mix(-118, 118, k / 12))
+        out = np.array([np.sin(a), 0, np.cos(a)])
+        foot = np.array([0, 1.515, -0.020]) + out * [0.122, 0, 0.108]
+        tall = (0.150 + 0.090 * max(0, -np.cos(a)) ** 1.5) * (1.0 if k % 2 == 0 else 0.80)
+        o.add(shard('collar-shard', OBSIDIAN, foot, unit(out * 0.52 + [0, 1.0, 0]), tall, 0.030, 0.010, side=np.cross(out, (0, 1, 0)), rng=rng, bend=-0.05, bone='spine_03'))
 
 
 def volcano_head(o):
@@ -373,24 +443,23 @@ def volcano_head(o):
         return np.maximum(b - low, cheek) / 60
     helm(o, IRON, lambda a, b: 0.026 + 0.010 * np.exp(-a / 8) * ramp(b, -8, 12) + 0.010 * bell(b, 15, 6) + 0.010 * bell(a, 56, 12) * ramp(b, 5, -30), brow, lambda a: np.interp(a, [0, 40, 60, 100, 180], [-20, -50, -50, -30, -30]), columns=46, rows=15, ornament='volcano-helm', rim=0.008, crease=26)
 
-    # The plume: splinters that turn round each other as they rise, like smoke that
-    # became glass. Each stands free; the longest is behind on the left.
+    # The crown: thin spires of obsidian that lean on each other and close towards the top.
     middle = o.head.middle
     rng = np.random.default_rng(97)
-    count = 10
+    count = 15
     for k in range(count):
-        a = k / count * TAU + 0.25
-        out, along = np.array([np.sin(a), 0, np.cos(a)]), np.array([np.cos(a), 0, -np.sin(a)])
-        foot = middle + out * [0.104, 0, 0.116] + np.array([0, 0.082, -0.010])
-        high = np.exp(-(wrap(a - 2.7) / 1.25) ** 2)
-        size = (0.155 + 0.300 * high) * (1.0 if k % 2 else 0.80)
-        way = unit(np.array([0, 1.0, -0.16]) + along * 0.34 - out * (0.10 + 0.16 * high))
-        o.add(shard('spire', OBSIDIAN, foot, way, size, 0.027 + 0.008 * high, 0.013, side=unit(along - (along @ way) * way), rng=rng, bend=-0.16, bone='head', density=1.2))
+        a = k / count * TAU
+        out = np.array([np.sin(a), 0, np.cos(a)])
+        front = 0.5 + 0.5 * np.cos(a)
+        foot = middle + out * [0.094, 0, 0.108] + np.array([0, 0.088, -0.008])
+        size = (0.175 + 0.215 * front ** 1.5) * (1.0 if k % 2 == 0 else 0.62)
+        way = unit(np.array([0, 1.0, -0.04]) - out * 0.10)
+        o.add(shard('spire', OBSIDIAN, foot, way, size, 0.0185, 0.0110, side=unit(np.cross(out, (0, 1, 0))), rng=rng, bend=-0.03, bone='head', density=1.2))
 
     def ember(u, v):
         a = u * TAU
-        r = np.interp(v, [0, 0.55, 1], [0.090, 0.066, 0.004])
-        return middle + np.stack([np.sin(a) * r, mix(0.075, 0.155, v), np.cos(a) * r - 0.010 - 0.02 * v], -1)
+        r = np.interp(v, [0, 0.55, 1], [0.086, 0.060, 0.004])
+        return middle + np.stack([np.sin(a) * r, mix(0.075, 0.170, v), np.cos(a) * r - 0.010], -1)
     o.add(sheet('ember-core', LAVA, ember, 12, 5, flip=True, bone='head', density=1.2))
 
     def band(u, v):
@@ -398,7 +467,19 @@ def volcano_head(o):
         return o.head.point(a, np.radians(mix(17.0, 33.0, v)) + 0 * a, 0.036 + 0.004 * np.sin(v * np.pi))
     hoop = sheet('crown', IRON, band, 36, 2, bone='head', density=1.5, ornament='volcano-crown')
     hoop.clip(lambda p: np.minimum(1 - 0.30 * zigzag(p.param[:, 0], 271, 13) - p.param[:, 1], p.param[:, 1] - 0.10 * zigzag(p.param[:, 0], 272, 9)))
-    edged(o, hoop, rim=0.009, trim=None)
+    edged(o, hoop, rim=0.007, trim=None)
+
+
+def volcano_halo(o):
+    rng = np.random.default_rng(43)
+
+    def make(k, a, at, out, bone):
+        # Embers: glowing drops in two rows that rise like flames, not a wheel of spokes.
+        far = 0.045 if k % 2 else -0.030
+        long = 0.105 if k % 2 else 0.150
+        way = unit(out * 0.55 + np.array([0, 0.85, 0]))
+        return shard('halo-ember', LAVA if k % 2 == 0 else OBSIDIAN, at + out * far - way * long * 0.4, way, long, 0.026 if k % 2 == 0 else 0.021, 0.014, side=np.cross(way, (0, 0, 1)), rng=rng, bone=bone, density=1.2)
+    halo(o, make, 19, 0.330, half=122)
 
 
 def volcano_daggers(o):

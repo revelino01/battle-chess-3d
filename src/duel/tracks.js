@@ -121,6 +121,8 @@ export class Clock {
     this.slow = slow;
     this.ease = ease;
     this.time = 0;
+    // A hit-stop is over before a coarse step would see it.
+    this.step = Math.min(1 / 120, ...slow.map((s) => (s.ease ?? ease) / 8));
   }
 
   rateAt(t) {
@@ -137,7 +139,7 @@ export class Clock {
     // Small steps, so a slow device still enters slow motion in the same place.
     let left = delta;
     while (left > 1e-9) {
-      const step = Math.min(left, 1 / 120);
+      const step = Math.min(left, this.step);
       this.time += step * this.rateAt(this.time);
       left -= step;
     }

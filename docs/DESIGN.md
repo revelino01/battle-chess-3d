@@ -110,7 +110,7 @@ Rules:
 ## Captures
 A scene (`src/fights/scenes.js`) serves one kind of attacker against all victims; each victim
 knows how to stand, be hit and die (`fighters.js`). Before a fight the scene works out how high and how
-far away the victim is, and fits the blow to it, so a king really bends down to a pawn.
+far away the victim is, and fits the blow to it, so a pawn's thrust lands on the breast of anyone, tall or small.
 
 | Attacker | Scene | Seconds |
 |---|---|---|
@@ -121,9 +121,10 @@ far away the victim is, and fits the blow to it, so a king really bends down to 
 | rook | the dragon drops its tower | 4.8 to 5.2 |
 | queen of ice | one arrow from a longbow, after a long still draw; the victim freezes and breaks | 4.4 to 5.8 |
 | queen of the volcano | six burning bolts in one sweeping half-turn; the victim burns to ash | 4.2 to 5.9 |
-| king | great sword | 2.9 to 3.7 |
+| king of ice | a rising cut from the floor; an icicle shoots up round the victim, cracks and bursts | 4.6 to 4.7 |
+| king of the volcano | his sword splits the board; lava bursts out under the victim and swallows it | 4.8 to 4.9 |
 
-Fast mode plays all of them in 1.8 seconds, those of bishops and queens in about 2, and moves in 0.5. Ordinary moves take 0.6 to 1.3.
+Fast mode plays all of them in 1.8 seconds, those of bishops, queens and kings in about 2, and moves in 0.5. Ordinary moves take 0.6 to 1.3.
 Pieces that stand in the way of the fight or the camera sink into the board and come back up.
 
 ### The bishop's meteor
@@ -170,6 +171,27 @@ Pieces that stand in the way of the fight or the camera sink into the board and 
   Channels in `clip.js`: `pull`, `arrow`, `twist` for the bow, `fore`, `slide` for the crossbow.
 - Far shots get one camera cut: `cut(narrow)` names the moment, `spots(t)` then tells about one side at a time.
 - `Quiver.show(t)` draws any moment from the time alone; `stop()` hides it all. Built once, warmed like the meteor.
+
+### The kings' ground
+`src/fights/sunder.js` is the scene, `src/pieces/fissure.js` and `icicle.js` draw what comes out of the ground, and
+`src/pieces/motions/king.js` holds both blows (`fell`, `rise`). `pieces.html` shows them against a stone post.
+
+| Step, seconds after the sword meets the ground | Volcano, `SPLIT` | Ice, `SPIRE` |
+|---|---|---|
+| the crack or the frost reaches the victim | 0.34 | 0.10 |
+| the ground opens, or the icicle stands | 0.62 | 0.23 |
+| lava bursts out, or the ice begins to crack | 0.76 | 1.02 |
+| the victim is gone | sinks until 1.4 | bursts with the ice at 1.50 |
+| nothing is left | closed at 1.98, cold at 2.55 | 2.55 |
+
+- A king takes only neighbours. He steps back a little, and the sword lands between the two; it never touches the
+  victim or a neighbour.
+- Weight: a slow wind-up, a fast blow, a hit-stop (an entry of `slow` with a very small `ease`), shaking, and
+  `Pawn.gust`, which throws the cloth back. `tremble` tips the neighbours a little; they return exactly.
+- The board itself is never changed. The crack is a flat sheet whose shader looks down into a trench that is not
+  there; the broken slabs are one instanced mesh in the colours of the squares.
+- `FIT` in `icicle.js` says how wide and high the ice has to be for each piece, so that it stands inside.
+- Same interface as the meteor: `start`, `show(t)`, `stop`, `warm`, `resize`, `dispose`, `particles`.
 
 On the board all pieces of one kind share one skeleton in one of a few rhythms (`crowd.js`). Whoever moves
 or fights is replaced by a body of its own for that time: the detailed model if it is in memory, else the

@@ -120,11 +120,11 @@ describe('captures', () => {
     expect(errors).not.toHaveBeenCalled();
   });
 
-  it.each(['k', 'p'].flatMap((a) => TYPES.filter((v) => a !== 'p' || v !== 'p').flatMap((v) => COLORS.map((c) => [c, a, v]))))('the weapon of %s%s lands on the breast of %s', (color, type, other) => {
+  it.each(['p'].flatMap((a) => TYPES.filter((v) => v !== 'p').flatMap((v) => COLORS.map((c) => [c, a, v]))))('the weapon of %s%s lands on the breast of %s', (color, type, other) => {
     const { store } = world;
     const attacker = makeFighter(type, color, store.light.get(color + type));
     const victim = makeFighter(other, OTHER[color], store.light.get(OTHER[color] + other));
-    for (const from of type === 'k' ? ['d4', 'e4', 'f5', 'f6'] : ['d4', 'f4', 'd6', 'f6']) {
+    for (const from of ['d4', 'f4', 'd6', 'f6']) {
       const stage = sceneFor({ attacker, victim, from: place(from), at: place('e5'), to: place('e5'), clocks, fast: false });
       stage.show(0);
       stage.show(stage.hit - 0.02);

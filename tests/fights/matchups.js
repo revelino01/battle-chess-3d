@@ -14,7 +14,7 @@ const WAYS = {
   k: { w: ['a1', 'b2'], b: ['h8', 'h7'] },
 };
 // Seconds for one capture.
-const LENGTH = { p: [2.6, 4.2], n: [3, 5], b: [3, 6], r: [4, 6], q: [4, 6], k: [3, 6] };
+const LENGTH = { p: [2.6, 4.2], n: [3, 5], b: [3, 6], r: [4, 6], q: [4, 6], k: [4, 6] };
 
 export function matchups(color) {
   let world;

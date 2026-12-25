@@ -57,7 +57,7 @@ describe.each(ARMIES)('the %s royals', (army) => {
 
   it('the pole of the banner stays nearly upright, also in the blow and when he kneels', () => {
     for (const action of ['walk', 'attack', 'death']) {
-      play(king, action, ROSTER.king.motions[action].end ?? 3, (t) => {
+      play(king, action, king.motions[action].end ?? 3, (t) => {
         const up = new Vector3(0, 1, 0).applyQuaternion(king.body.q.banner);
         expect(up.y, `${action} ${t.toFixed(2)}`).toBeGreaterThan(0.75);
       });

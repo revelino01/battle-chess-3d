@@ -88,7 +88,10 @@ describe.each(ALL)('the %s %s in motion', (army, rank) => {
   it.each(ACTIONS)('%s: nothing sinks into the floor', (action) => {
     play(actor, action, lasts(army, rank, action), (t) => {
       for (const bone of ['head', 'pelvis', 'hand_l', 'hand_r', 'foot_l', 'foot_r']) expect(world(bone).y, `${bone} ${t.toFixed(2)}`).toBeGreaterThan(0.02);
-      for (const end of actor.body.ends()) expect(end.y, `tip ${t.toFixed(2)}`).toBeGreaterThan(-0.03);
+      // Only the sword of a king that splits the ground may go in, and only as deep as was written.
+      const dug = actor.motions[action]?.dig?.(t) ?? 0;
+      expect(dug).toBeLessThanOrEqual(0.101);
+      for (const end of actor.body.ends()) expect(end.y, `tip ${t.toFixed(2)}`).toBeGreaterThan(-0.03 - dug);
     });
   });
 

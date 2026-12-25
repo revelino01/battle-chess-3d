@@ -4,13 +4,15 @@ import { ACTS } from '../beasts/acts.js';
 import { Effects } from '../beasts/effects.js';
 import { TINT, Trail } from '../duel/effects.js';
 import { ARMY } from '../models/store.js';
+import { Fissure } from '../pieces/fissure.js';
+import { Icicle } from '../pieces/icicle.js';
 import { Meteor } from '../pieces/meteor.js';
 import { Quiver } from '../pieces/quiver.js';
 
 const warmth = (army) => (army === 'volcano' ? 1 : 0.1);
 
 /** Sounds that may outlast a fight that is skipped. */
-const LONG = ['rumble', 'impact', 'draw', 'freeze', 'shatter'];
+const LONG = ['rumble', 'impact', 'draw', 'freeze', 'shatter', 'cleave', 'quake', 'erupt'];
 
 export class Show {
   constructor(scene, sound, level) {
@@ -25,7 +27,9 @@ export class Show {
     this.meteors = { ice: new Meteor('ice'), volcano: new Meteor('volcano') };
     // And what the queens shoot.
     this.quivers = { ice: new Quiver('ice'), volcano: new Quiver('volcano') };
-    this.spells = [this.meteors, this.quivers].flatMap(Object.values);
+    // And what the kings bring out of the ground.
+    this.grounds = { ice: new Icicle(), volcano: new Fissure() };
+    this.spells = [this.meteors, this.quivers, this.grounds].flatMap(Object.values);
     for (const spell of this.spells) scene.add(spell.group);
     this.calm = false; // the system asks for less movement
     this.setLevel(level);
@@ -165,6 +169,57 @@ export class Show {
       case 'bolt-ash':
         effects.cloud(at.clone().setY(0.04), 9, { speed: 0.7, size: 0.34, thick: 0.35, life: 1.0, wide: 0.18, warm: 1 });
         this.play('fall', 0.45, 0.7);
+        break;
+      // ---------- The kings ----------
+      case 'cleave': this.play('cleave', 1, event.quick ? 1.5 : by === 'ice' ? 1.12 : 0.92); break;
+      case 'quake':
+        // Two armies' worth of weight: everything on the floor is blown outwards.
+        effects.burst(effects.rubble.volcano, at, 40, 3.0, { size: 0.030, life: 1.2, gravity: 8, drag: 0.7 }, { up: 0.9, wide: 0.10 });
+        effects.burst(effects.sparks.volcano, at, 46, 2.8, { size: 0.009, life: 0.5, gravity: 5, drag: 2.0, stretch: 0.9 }, { up: 0.5, wide: 0.05 });
+        effects.cloud(at, 18, { speed: 3.0, size: 0.52, thick: 0.46, life: 1.0, wide: 0.12, warm: 0.6 });
+        effects.shock(by, at, 1.5, 0.22);
+        this.glow(at.clone().add(new Vector3(0, 0.3, 0.2)), by, 3);
+        attacker.body?.gust(new Vector3(attacker.group.position.x - at.x, 0.05, attacker.group.position.z - at.z).setY(0.10), 0.10);
+        this.shake = Math.max(this.shake, 0.075);
+        this.play('quake', 1, event.quick ? 1.5 : 1);
+        this.play('heavy', 0.9, 0.5);
+        break;
+      case 'erupt':
+        effects.burst(effects.rubble.volcano, at, 34, 2.6, { size: 0.032, life: 1.2, gravity: 7, drag: 0.6 }, { up: 1.5, wide: 0.24 });
+        effects.cloud(at, 14, { speed: 1.8, size: 0.55, thick: 0.42, life: 1.1, wide: 0.30, warm: 1 });
+        this.glow(at.clone().add(new Vector3(0, 0.6, 0.3)), by, 8);
+        this.shake = Math.max(this.shake, 0.060);
+        this.play('erupt', 1, event.quick ? 1.5 : 1);
+        break;
+      case 'shut':
+        this.shake = Math.max(this.shake, 0.014);
+        this.play('heavy', 0.6, 0.55);
+        break;
+      case 'rime':
+        effects.burst(effects.shards.ice, at, 30, 2.2, { size: 0.020, life: 0.8, gravity: 7, drag: 0.8 }, { up: 0.8, wide: 0.06 });
+        effects.cloud(at, 8, { speed: 1.8, size: 0.34, thick: 0.32, life: 0.7, wide: 0.06, warm: 0 });
+        this.shake = Math.max(this.shake, 0.030);
+        this.play('heavy', 0.7, 1.05);
+        break;
+      case 'spire':
+        effects.cloud(at.clone().setY(0.05), 18, { speed: 3.2, size: 0.55, thick: 0.40, life: 1.0, wide: 0.42, warm: 0 });
+        this.glow(at.clone().add(new Vector3(0, 0.8, 0.5)), by, 5);
+        attacker.body?.gust(new Vector3(attacker.group.position.x - at.x, 0, attacker.group.position.z - at.z).setY(0.08), 0.09);
+        this.shake = Math.max(this.shake, 0.075);
+        this.play('quake', 0.9, event.quick ? 2 : 1.45);
+        this.play('freeze', 1, event.quick ? 1.8 : 1.1);
+        break;
+      case 'crack':
+        effects.burst(effects.shards.ice, at, 10, 1.2, { size: 0.012, life: 0.6, gravity: 7, drag: 1 }, { up: 0.3, wide: 0.30 });
+        this.shake = Math.max(this.shake, 0.008);
+        this.play('clash', 0.35, tone(1.9));
+        break;
+      case 'burst':
+        effects.burst(effects.shards.ice, at, 130, 3.0, { size: 0.030, life: 1.0, gravity: 7, drag: 0.8 }, { up: 0.6, wide: 0.30 });
+        effects.cloud(at.clone().setY(0.2), 12, { speed: 2.2, size: 0.50, thick: 0.30, life: 0.9, wide: 0.30, warm: 0 });
+        this.glow(at.clone().add(new Vector3(0, 0.3, 0.5)), by, 4);
+        this.shake = Math.max(this.shake, 0.045);
+        this.play('shatter', 1, event.quick ? 1.3 : 0.92);
         break;
       case 'home':
         if (at) effects.burst(effects.sparks[by], at, 14, 0.8, { size: 0.007, life: 0.4, gravity: 1, drag: 2 }, { up: 0.3, wide: 0.10 });

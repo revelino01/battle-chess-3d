@@ -46,7 +46,7 @@ King, queen and bishop of both armies, and light versions of all pieces for the 
 outside source is the CC0 MakeHuman data named above: base mesh, body and face targets, rig and
 weights. Costumes, crowns, weapons, emblems, signs, textures, spells and all movement (idle, walk,
 attack and death in `src/pieces/motions/`) are original work for this project, and so are the kings'
-banners, the queens' haloes, longbow and crossbow, and the bishops' rune rings. They come from the
+banners, crack of lava and icicle, the queens' haloes, longbow and crossbow, and the bishops' rune rings. They come from the
 themes of ice and volcano, from general historical armour, weapons and dress, and from how archery
 is really done, not from any other work.
 No animation clips are used.

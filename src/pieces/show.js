@@ -1,12 +1,16 @@
 import { Color, CylinderGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { smooth } from '../duel/tracks.js';
+import { Fissure, SPLIT } from './fissure.js';
+import { Icicle, SPIRE } from './icicle.js';
 import { Meteor } from './meteor.js';
 import { leaves, Quiver } from './quiver.js';
 import { ARENA } from './sizes.js';
 
 const UP = new Vector3(0, 1, 0);
-/** What the queens shoot at here: a stone post, this far ahead and this tall in their own metres. */
+/** What the queens and the kings aim at here: a stone post, this far ahead for a queen and this tall in their own metres. A king's is one square ahead. */
 const POST = { far: 3.4, high: 1.35, tall: 1.75, thick: 0.20 };
+/** The icicle that fits round it. */
+const ROUND = { wide: 0.42, knee: 1.05, high: 1.75 };
 /** Seconds in the air, until the post falls apart, and until nothing is left. */
 const FLIGHT = { ice: [0.24, 0.90, 1.35], volcano: [0.16, 0.50, 1.30] };
 const STONE = new Color(0x57534f);
@@ -19,15 +23,17 @@ export class Show {
     this.time = 0;
     this.meteors = {};
     this.quivers = {};
+    this.grounds = {};
     this.due = [];
   }
 
   clear() {
     for (const meteor of Object.values(this.meteors)) this.#rest(meteor);
     for (const quiver of Object.values(this.quivers)) quiver.stop();
+    for (const ground of Object.values(this.grounds)) ground.stop();
     if (this.post) this.post.visible = false;
     this.range = null;
-    for (const name of ['rumble', 'impact', 'draw', 'freeze']) this.sound.stop?.(name);
+    for (const name of ['rumble', 'impact', 'draw', 'freeze', 'shatter', 'cleave', 'quake', 'erupt']) this.sound.stop?.(name);
     this.due = [];
     this.effects.clear();
   }
@@ -39,6 +45,7 @@ export class Show {
     if (actor.action !== 'idle' && body.bladeLength) effects.trails[army].add(body.blade(0.25), body.blade(1), this.time);
     this.#spell(delta);
     if (actor.rank === 'queen') this.#shots(actor, delta);
+    if (actor.rank === 'king') this.#breaks(actor, delta);
     for (const event of happened) this[event.type]?.(actor, event);
     const now = this.due.filter((d) => d.time <= this.time);
     this.due = this.due.filter((d) => d.time > this.time);
@@ -89,11 +96,11 @@ export class Show {
     return this.meteors[army];
   }
 
-  /** Have a bishop's meteor or a queen's shots ready before they are needed. */
+  /** Have a bishop's meteor, a queen's shots or a king's ground ready before they are needed. */
   prepare(army, rank) {
     if (rank === 'bishop') this.#meteor(army).warm();
-    if (rank === 'queen') {
-      this.#quiver(army).warm();
+    if (rank === 'queen' || rank === 'king') {
+      (rank === 'queen' ? this.#quiver(army) : this.#ground(army)).warm();
       this.post.position.y = -60;
       this.post.visible = true;
     }
@@ -108,6 +115,11 @@ export class Show {
       quiver.resize(this.pixels ?? 800);
       this.scene.add(quiver.group);
     }
+    this.#stone();
+    return this.quivers[army];
+  }
+
+  #stone() {
     if (!this.post) {
       const { thick, tall } = POST;
       this.post = new Mesh(new CylinderGeometry(thick, thick * 1.25, tall, 7, 5).translate(0, tall / 2, 0), new MeshStandardMaterial({ color: STONE, roughness: 0.85, flatShading: true }));
@@ -115,7 +127,6 @@ export class Show {
       this.post.visible = false;
       this.scene.add(this.post);
     }
-    return this.quivers[army];
   }
 
   /** She begins: the post comes up in front of her, and her shots are worked out from her movement. */
@@ -168,6 +179,110 @@ export class Show {
     }
   }
 
+  // ---------- The kings ----------
+
+  #ground(army) {
+    if (!this.grounds[army]) {
+      const ground = (this.grounds[army] = army === 'ice' ? new Icicle() : new Fissure());
+      ground.particles = this.effects.level.particles;
+      ground.resize(this.pixels ?? 800);
+      this.scene.add(ground.group);
+    }
+    this.#stone();
+    return this.grounds[army];
+  }
+
+  /** The post stands one square ahead, and goes the way of any victim. */
+  #breaks(actor, delta) {
+    const { army, body, scale } = actor;
+    const ground = this.#ground(army);
+    ground.update();
+    const { post } = this;
+    if (actor.action === 'attack' && !this.range) {
+      const foot = new Vector3(0, 0, ARENA / scale).applyMatrix4(body.group.matrixWorld);
+      this.range = { ground, time: 0, foot, tall: army === 'ice' ? ROUND.high * ARENA : POST.tall * scale * 1.15, scale: scale * 0.92, hit: null, gone: Infinity };
+    }
+    const { range } = this;
+    if (!range) {
+      if (post.visible && !ground.group.visible) post.visible = false;
+      return;
+    }
+    range.time = actor.action === 'attack' ? actor.time : range.time + delta;
+    const { time, foot, hit } = range;
+    const ice = army === 'ice';
+    const s = hit === null ? -1 : time - hit;
+    let low = POST.tall * (1 - smooth(time / 0.45));
+    let hot = 0;
+    post.visible = true;
+    if (s >= 0) {
+      ground.show(s);
+      const { bursts, falls } = ground.times;
+      if (ice) {
+        low = -0.15 * ground.grown(s);
+        post.visible = s < bursts;
+      } else {
+        const under = smooth((s - bursts - 0.16) / (falls - bursts));
+        low = (POST.tall + 0.3) * under - 0.2 * smooth((s - bursts) / 0.12) * (1 - under);
+        hot = smooth((s - bursts) / 0.4);
+        post.visible = under < 1;
+      }
+    }
+    post.position.copy(foot).setY(-low * range.scale);
+    post.scale.setScalar(range.scale);
+    post.material.color.copy(STONE).lerp(AFTER[army], hot);
+    post.material.roughness = 0.85;
+    if (time > range.gone + 1 && actor.action !== 'attack') {
+      ground.stop();
+      post.visible = false;
+      this.range = null;
+    }
+  }
+
+  cleave({ army }) {
+    this.sound.play('cleave', { rate: army === 'ice' ? 1.12 : 0.92 });
+  }
+
+  /** His sword meets the floor: what comes out of it does the rest. */
+  #strikes({ army, body }) {
+    const { range } = this;
+    const from = body.blade(1).setY(0);
+    const { ground, foot } = range;
+    range.hit = range.time;
+    range.gone = range.time + ground.times.gone;
+    ground.start({ from, to: foot, unit: ARENA, tall: POST.tall * range.scale / ARENA, fit: ROUND, times: (army === 'ice' ? SPIRE : SPLIT).full });
+    body.gust(from.clone().sub(foot).setY(0.1 * ARENA), 0.10);
+    return { from, foot, times: ground.times, later: (after, run) => this.due.push({ time: this.time + after, run }) };
+  }
+
+  quake(actor) {
+    const { from, foot, times, later } = this.#strikes(actor);
+    this.effects.finish('volcano', from, UP);
+    this.effects.puff(from, { count: 18, speed: 2.4, size: 0.9, thick: 0.22 });
+    this.sound.play('quake');
+    this.sound.play('heavy', { volume: 0.9, rate: 0.5 });
+    later(times.bursts, () => {
+      this.effects.puff(foot, { count: 16, speed: 2.0, size: 1.0, thick: 0.2 });
+      this.sound.play('erupt');
+    });
+    later(times.shuts[1] - 0.1, () => this.sound.play('heavy', { volume: 0.6, rate: 0.55 }));
+  }
+
+  rime(actor) {
+    const { from, foot, times, later } = this.#strikes(actor);
+    this.effects.puff(from, { count: 8, speed: 1.6, size: 0.6 });
+    this.sound.play('heavy', { volume: 0.7, rate: 1.05 });
+    later(times.runs, () => {
+      this.effects.puff(foot, { count: 18, speed: 2.8, size: 0.9 });
+      this.sound.play('quake', { volume: 0.9, rate: 1.45 });
+      this.sound.play('freeze', { rate: 1.1 });
+    });
+    later(times.cracks, () => this.sound.play('clash', { volume: 0.35, rate: 1.9 }));
+    later(times.bursts, () => {
+      this.effects.finish('ice', foot.clone().setY(1.2), UP);
+      this.sound.play('shatter', { rate: 0.92 });
+    });
+  }
+
   draw() {
     this.sound.play('draw', { volume: 0.9 });
   }
@@ -203,17 +318,21 @@ export class Show {
       meteor.particles = this.effects.level.particles;
       meteor.resize(pixels);
     }
+    for (const ground of Object.values(this.grounds)) {
+      ground.particles = this.effects.level.particles;
+      ground.resize(pixels);
+    }
     for (const quiver of Object.values(this.quivers)) {
       quiver.particles = this.effects.level.particles;
       quiver.resize(pixels);
     }
   }
 
-  /** The post that a queen shoots at, for as long as the camera should show it as well. */
+  /** The post that a queen or a king aims at, for as long as the camera should show it as well. */
   get target() {
     if (!this.range) return null;
-    const { time, foot, scale, gone } = this.range;
-    return { foot, top: foot.clone().setY(POST.tall * scale), share: smooth(time / 0.55) * (1 - smooth((time - gone + 0.3) / 0.9)) };
+    const { time, foot, scale, gone, tall = POST.tall * scale } = this.range;
+    return { foot, top: foot.clone().setY(tall), share: smooth(time / 0.55) * (1 - smooth((time - gone + 0.3) / 0.9)) };
   }
 
   /** What the camera should have in the picture besides the piece: the circle, for as long as `share` is above 0. */

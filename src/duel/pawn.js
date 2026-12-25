@@ -8,6 +8,8 @@ const Q = () => new Quaternion();
 const vec = (a) => new Vector3(a[0], a[1], a[2]);
 const euler = new Euler();
 const AHEAD = new Vector3(0, 0, 1);
+/** The hand holds the staff sideways on; the ring over it looks ahead. */
+const RING_YAW = 1.2;
 const FINGERS = ['index', 'middle', 'ring', 'pinky'];
 
 /**
@@ -237,10 +239,11 @@ export class Pawn {
     if (right && this.bones.ring) this.#ring(limb.along);
   }
 
-  /** It turns over the end of the staff, and sways a little on nothing. */
+  /** It turns like a wheel over the end of the staff, its face to the front, and sways a little on nothing. */
   #ring(along) {
-    const turn = Q().setFromAxisAngle(along, this.spin);
-    turn.multiply(Q().setFromAxisAngle(this.limbs.r.ahead, 0.10 * Math.sin(this.spin * 0.6)));
+    const { ahead } = this.limbs.r;
+    const wheel = Q().setFromAxisAngle(V().copy(along).cross(ahead).normalize(), this.spin * 0.45);
+    const turn = Q().setFromAxisAngle(along, RING_YAW + 0.22 * Math.sin(this.spin * 0.6)).multiply(wheel);
     this.#place('ring', turn.premultiply(this.q.weapon));
     this.p.ring.addScaledVector(V().copy(along).applyQuaternion(this.q.weapon), 0.012 * Math.sin(this.spin * 0.9));
   }

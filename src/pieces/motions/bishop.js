@@ -1,15 +1,15 @@
-// The bishop: quiet. The staff does the work, and the ground answers.
+// The bishop: old, stooped and quiet. He leans on his staff; the ring over it does the work.
 import { Clip, finish, pose, REST } from '../clip.js';
 import { makeWalk, stepAt } from '../walk.js';
 
-const FOOT = 1.10; // from the hand down to the end of the staff
+const FOOT = 0.98; // from the hand down to the end of the staff
 const FEET = { left: [0.12, 0.04, 0.22], right: [-0.12, -0.05, -0.30] };
 
 const VIGIL = {
   ...REST,
-  hips: [-0.01, 0.985, 0], hipsTurn: [0, 3, 0], chest: [3, 2, 0], head: [6, 0, 0],
-  sword: [-0.335, FOOT + 0.01, 0.255], blade: [0.02, 1, 0.01], edge: [0.35, 0, 0.94],
-  shield: [0.175, 1.085, 0.335], face: [-0.55, 0.05, 0.80], top: [0.30, 0.90, 0.10], open: [0.75, 0],
+  hips: [-0.03, 0.950, -0.05], hipsTurn: [9, 3, -1], chest: [27, 2, -2], head: [9, 0, 0],
+  sword: [-0.345, FOOT + 0.01, 0.330], blade: [-0.07, 1, 0.01], edge: [0.35, 0, 0.94],
+  shield: [0.150, 0.985, 0.380], face: [-0.55, 0.05, 0.80], top: [0.30, 0.90, 0.10], open: [0.75, 0],
 };
 
 function idle(t) {
@@ -18,49 +18,49 @@ function idle(t) {
   const slow = Math.sin(t * 0.38);
   // He bows his head over his hand, then looks up as if he had heard something.
   const up = Math.tanh(2.4 * Math.sin(t * 0.45)) * 0.5 + 0.5;
-  p.hips = [-0.01 + 0.010 * slow, 0.985 + 0.003 * breath, 0.004 * slow];
-  p.hipsTurn = [0, 3 + 2 * slow, 0.6 * slow];
-  p.chest = [5 - 3 * up - 1.2 * breath, 2 + 4 * slow, -0.5 * slow];
-  p.head = [15 - 15 * up, -9 + 14 * up + 5 * slow, 3 - 3 * up];
-  p.shield = [0.175 + 0.02 * Math.sin(t * 0.9), 1.085 + 0.012 * breath + 0.05 * up, 0.335 + 0.015 * Math.cos(t * 0.9)];
+  p.hips = [-0.03 + 0.010 * slow, 0.950 + 0.003 * breath, -0.05 + 0.004 * slow];
+  p.hipsTurn = [9, 3 + 2 * slow, -1 + 0.6 * slow];
+  p.chest = [28 - 3 * up - 1.4 * breath, 2 + 3 * slow, -2 - 0.5 * slow];
+  p.head = [18 - 16 * up, -9 + 14 * up + 5 * slow, 3 - 3 * up];
+  p.shield = [0.150 + 0.02 * Math.sin(t * 0.9), 0.985 + 0.012 * breath + 0.04 * up, 0.380 + 0.015 * Math.cos(t * 0.9)];
   p.left = { x: FEET.left[0], z: FEET.left[1], yaw: FEET.left[2], lift: 0, pitch: 0, moving: false };
   p.right = { x: FEET.right[0], z: FEET.right[1], yaw: FEET.right[2], lift: 0, pitch: 0, moving: false };
   return finish(p);
 }
 
-const STYLE = { time: 1.30, stride: 1.06, width: 0.095, turnout: 0.12, height: 0.980, bob: 0.012, sway: 0.024, twist: 5, counter: 4, roll: 1.8, lean: 5, lift: 0.04 };
+const STYLE = { time: 1.36, stride: 0.92, width: 0.105, turnout: 0.14, height: 0.948, bob: 0.014, sway: 0.030, twist: 4, counter: 3, roll: 2.6, lean: 9, lift: 0.04 };
 const walk = makeWalk({
   ...STYLE,
-  base: { ...VIGIL, hips: REST.hips, hipsTurn: REST.hipsTurn, chest: [2, 0, 0], head: [2, 0, 0] },
+  base: { ...VIGIL, hips: REST.hips, hipsTurn: REST.hipsTurn, chest: [26, 0, 0], head: [8, 0, 0] },
   arms(p, { cycle, late }) {
     // The staff walks too: it is set down with the left foot and stays there while he passes it.
-    const n = stepAt(cycle, { ...STYLE, width: 0.36 }, -1);
-    const end = [-0.36, n.lift * (n.moving ? 1.6 : 0), 0.24 + n.z - p.travel];
-    const hand = [-0.335, 0, 0.24 + 0.42 * (n.z - p.travel)];
+    const n = stepAt(cycle, { ...STYLE, width: 0.42 }, -1);
+    const end = [-0.30, n.lift * (n.moving ? 1.6 : 0), 0.32 + n.z - p.travel];
+    const hand = [-0.355, 0, 0.32 + 0.42 * (n.z - p.travel)];
     const flat = Math.hypot(hand[0] - end[0], hand[2] - end[2]);
     hand[1] = end[1] + Math.sqrt(FOOT ** 2 - flat ** 2) + 0.005;
     p.sword = hand;
     p.blade = hand.map((v, i) => v - end[i]);
     p.edge = [0.35, 0, 0.94];
-    p.shield = [0.185, 1.09 + 0.012 * late, 0.325 + 0.02 * late];
+    p.shield = [0.160, 0.985 + 0.012 * late, 0.375 + 0.02 * late];
   },
 });
 
-const RAISED = { gripL: [-0.24, 0, 1], open: [0, 0] };
+const RAISED = { gripL: [-0.20, 0, 1], open: [0, 0] };
 const attack = new Clip({
   keys: [
     pose(0, VIGIL),
     // The free hand draws something up out of the ground.
-    pose(0.40, VIGIL, { hips: [-0.01, 0.955, -0.04], hipsTurn: [3, -6, 0], chest: [12, -10, 0], head: [16, 0, 0], shield: [0.24, 0.84, 0.40], face: [-0.30, 0.30, 0.90], top: [0.6, 0.7, 0.1] }),
-    pose(0.84, VIGIL, { ...RAISED, hips: [-0.02, 0.965, -0.08], hipsTurn: [-2, -14, 0], chest: [-3, -20, 0], head: [2, 6, 0], sword: [-0.13, 1.32, 0.34], blade: [0.10, 0.97, -0.20], edge: [0.2, 0.2, 0.96] }),
-    pose(1.22, VIGIL, { ...RAISED, hips: [-0.02, 0.995, -0.10], hipsTurn: [-7, -14, 0], chest: [-15, -18, 0], head: [-6, 8, 0], sword: [-0.09, 1.64, 0.25], blade: [0.08, 0.95, -0.28], edge: [0.2, 0.28, 0.94] }),
-    pose(1.36, VIGIL, { ...RAISED, hips: [-0.02, 0.998, -0.09], hipsTurn: [-7, -12, 0], chest: [-14, -16, 0], head: [-5, 8, 0], sword: [-0.08, 1.66, 0.27], blade: [0.08, 0.95, -0.25], edge: [0.2, 0.25, 0.94] }),
+    pose(0.40, VIGIL, { hips: [-0.02, 0.925, -0.05], hipsTurn: [10, -6, 0], chest: [32, -8, 0], head: [16, 0, 0], shield: [0.22, 0.80, 0.44], face: [-0.30, 0.30, 0.90], top: [0.6, 0.7, 0.1] }),
+    pose(0.84, VIGIL, { ...RAISED, hips: [-0.02, 0.955, -0.08], hipsTurn: [2, -14, 0], chest: [10, -20, 0], head: [2, 6, 0], sword: [-0.19, 1.22, 0.40], blade: [-0.12, 0.98, -0.10], edge: [0.2, 0.2, 0.96] }),
+    pose(1.22, VIGIL, { ...RAISED, hips: [-0.02, 0.985, -0.10], hipsTurn: [-4, -14, 0], chest: [-4, -18, 0], head: [-12, 8, 0], sword: [-0.19, 1.48, 0.33], blade: [-0.14, 0.98, -0.08], edge: [0.35, 0.10, 0.93] }),
+    pose(1.36, VIGIL, { ...RAISED, hips: [-0.02, 0.988, -0.09], hipsTurn: [-4, -12, 0], chest: [-3, -16, 0], head: [-11, 8, 0], sword: [-0.18, 1.50, 0.35], blade: [-0.13, 0.98, -0.05], edge: [0.35, 0.08, 0.93] }),
     // The staff comes down.
-    pose(1.56, VIGIL, { ...RAISED, hips: [0.02, 0.86, 0.16], hipsTurn: [10, -2, 0], chest: [22, -4, 0], head: [6, 0, 0], sword: [-0.14, FOOT + 0.015, 0.60], blade: [0.04, 1, 0.06], edge: [0.35, 0, 0.94] }, true),
+    pose(1.56, VIGIL, { ...RAISED, hips: [0.02, 0.86, 0.16], hipsTurn: [12, -2, 0], chest: [34, -4, 0], head: [-4, 0, 0], sword: [-0.22, FOOT + 0.015, 0.56], blade: [-0.05, 1, 0.06], edge: [0.35, 0, 0.94] }, true),
     // One hand holds it there, the other sends the cold or the fire ahead.
-    pose(1.82, VIGIL, { hips: [0.03, 0.85, 0.18], hipsTurn: [9, -12, 0], chest: [15, -26, 0], head: [2, 0, 0], sword: [-0.14, FOOT + 0.01, 0.60], blade: [0.04, 1, 0.05], shield: [0.13, 1.36, 0.74], face: [0.02, 0.62, 0.78], top: [-0.15, 0.75, -0.60], gripL: [-0.24, 0, 0], open: [1, 0] }, true),
-    pose(2.50, VIGIL, { hips: [0.03, 0.87, 0.16], hipsTurn: [7, -12, 0], chest: [10, -26, 0], head: [-3, 0, 0], sword: [-0.14, FOOT + 0.01, 0.60], blade: [0.04, 1, 0.04], shield: [0.14, 1.50, 0.70], face: [0.02, 0.72, 0.68], top: [-0.15, 0.65, -0.70], gripL: [-0.24, 0, 0], open: [1, 0] }),
-    pose(2.95, VIGIL, { hips: [0.0, 0.935, 0.08], hipsTurn: [2, -2, 0], chest: [6, -6, 0], head: [4, 0, 0], sword: [-0.26, FOOT + 0.10, 0.44], blade: [0.03, 1, 0.02], shield: [0.22, 1.16, 0.46], face: [-0.30, 0.30, 0.85], top: [0.1, 0.9, -0.2], gripL: [-0.24, 0, 0] }),
+    pose(1.82, VIGIL, { hips: [0.03, 0.85, 0.18], hipsTurn: [11, -12, 0], chest: [28, -24, 0], head: [-6, 0, 0], sword: [-0.22, FOOT + 0.01, 0.56], blade: [-0.05, 1, 0.05], shield: [0.15, 1.26, 0.78], face: [0.02, 0.62, 0.78], top: [-0.15, 0.75, -0.60], gripL: [-0.20, 0, 0], open: [1, 0] }, true),
+    pose(2.50, VIGIL, { hips: [0.03, 0.87, 0.16], hipsTurn: [9, -12, 0], chest: [22, -24, 0], head: [-10, 0, 0], sword: [-0.22, FOOT + 0.01, 0.56], blade: [-0.05, 1, 0.04], shield: [0.15, 1.40, 0.76], face: [0.02, 0.72, 0.68], top: [-0.15, 0.65, -0.70], gripL: [-0.20, 0, 0], open: [1, 0] }),
+    pose(2.95, VIGIL, { hips: [0.0, 0.920, 0.06], hipsTurn: [8, -2, 0], chest: [25, -6, 0], head: [4, 0, 0], sword: [-0.34, FOOT + 0.08, 0.46], blade: [-0.03, 1, 0.02], shield: [0.20, 1.08, 0.50], face: [-0.30, 0.30, 0.85], top: [0.1, 0.9, -0.2], gripL: [-0.20, 0, 0] }),
     pose(3.45, VIGIL),
   ],
   feet: {
@@ -87,14 +87,14 @@ const FLAT = {
 const death = new Clip({
   keys: [
     pose(0, VIGIL),
-    pose(0.16, VIGIL, { hips: [-0.01, 0.965, -0.07], hipsTurn: [-4, 6, 0], chest: [-10, 10, 3], head: [-16, 8, 5], shield: [0.26, 1.22, 0.30], face: [-0.3, 0.5, 0.8] }),
+    pose(0.16, VIGIL, { hips: [-0.02, 0.950, -0.09], hipsTurn: [0, 6, 0], chest: [4, 10, 3], head: [-16, 8, 5], shield: [0.24, 1.16, 0.36], face: [-0.3, 0.5, 0.8] }),
     // Hangs on the staff with both hands.
-    pose(0.62, VIGIL, { gripL: [0.17, 0, 1], open: [0, 0], hips: [-0.02, 0.90, -0.05], hipsTurn: [8, -4, 3], chest: [24, -8, 6], head: [30, -4, 6], sword: [-0.24, FOOT + 0.005, 0.36], blade: [0.02, 1, 0.03] }),
-    pose(1.10, VIGIL, { gripL: [0.17, 0, 1], open: [0, 0], hips: [-0.03, 0.86, -0.05], hipsTurn: [9, -6, 5], chest: [27, -10, 9], head: [34, -6, 10], sword: [-0.24, FOOT + 0.005, 0.36], blade: [0.03, 1, 0.05], legs: [0, 0.15, 0.10, -0.34, -0.15, 0.10, -0.38] }),
+    pose(0.62, VIGIL, { gripL: [0.17, 0, 1], open: [0, 0], hips: [-0.02, 0.90, -0.05], hipsTurn: [8, -4, 3], chest: [34, -8, 4], head: [30, -4, 6], sword: [-0.30, FOOT + 0.005, 0.40], blade: [0.02, 1, 0.03] }),
+    pose(1.10, VIGIL, { gripL: [0.17, 0, 1], open: [0, 0], hips: [-0.03, 0.86, -0.05], hipsTurn: [9, -6, 5], chest: [38, -10, 6], head: [34, -6, 10], sword: [-0.30, FOOT + 0.005, 0.40], blade: [0.03, 1, 0.05], legs: [0, 0.15, 0.10, -0.34, -0.15, 0.10, -0.38] }),
     // Lets go: the staff tips over and he sinks straight down.
     pose(1.62, VIGIL, {
       legs: KNEEL, hips: [0.0, 0.50, -0.12], hipsTurn: [4, 2, 2], chest: [14, 2, 3], head: [22, 0, 6],
-      sword: [-0.40, 0.92, 0.42], blade: [-0.16, 0.86, 0.48], edge: [0.95, 0, 0.3], gripL: [0.17, 0, 0], hands: [0.9, 0.31, 0.60, 0.22, -0.31, 0.62, 0.26], open: [0.8, 0.8],
+      sword: [-0.44, 0.84, 0.46], blade: [-0.16, 0.86, 0.48], edge: [0.95, 0, 0.3], gripL: [0.17, 0, 0], hands: [0.9, 0.31, 0.60, 0.22, -0.31, 0.62, 0.26], open: [0.8, 0.8],
     }),
     pose(2.02, VIGIL, { ...HEAP, hips: [0.0, 0.42, -0.14], hipsTurn: [16, 4, 3], chest: [40, 6, 4], head: [38, 6, 8], sword: [-0.52, 0.36, 0.26], blade: [-0.24, 0.30, 0.92], hands: [1, 0.29, 0.30, 0.32, -0.27, 0.30, 0.36] }),
     pose(2.24, HEAP, { chest: [62, 9, 5], head: [56, 10, 9], hips: [0.0, 0.39, -0.15], sword: [-0.56, 0.095, 0.12], blade: [-0.25, 0.055, 0.97], hands: [1, 0.27, 0.10, 0.36, -0.24, 0.10, 0.40] }, true),

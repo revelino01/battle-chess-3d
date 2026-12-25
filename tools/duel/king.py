@@ -1,9 +1,11 @@
 """The two kings.
 
-Ice, the Eaves of Winter: tier on tier of steel that ends in icicles, a fur mantle,
-a crown of tall ice pipes and a greatsword whose two halves hold a crystal core.
-Volcano, the Caldera: stepped basalt columns on the shoulders, a crown shaped like
-a broken crater with fire inside, and a greatsword of stacked stone blocks.
+Both are wide and square: a mantle that is broader than the armour, a low, broad
+crown, a greatsword planted in front, and a banner on a pole behind the left shoulder.
+Ice, the Eaves of Winter: tier on tier of steel that ends in icicles, a mantle of
+heavy fur, a crown of short ice blocks and a greatsword with a crystal core.
+Volcano, the Caldera: a yoke of stone slabs on heavy cloth, a crown shaped like a
+broken crater with fire inside, and a greatsword of stacked stone blocks.
 """
 import numpy as np
 
@@ -17,6 +19,31 @@ from volcano import DARK, IRON, LAVA, ROCK, zigzag
 
 BLADE = 1.16
 BASALT = 'basalt'
+
+
+def banner(o, pole, metal, cloth, ornament, *, hem, tips):
+    """A tall cloth on a crossbar, on a pole that is strapped to his back; it hangs beside his head."""
+    foot = np.array([0.150, 1.20, -0.300])
+    o.body.add_bone('banner', 'spine_03', foot, foot + [0, 0.3, 0])
+    top = 0.98
+    for part in (haft(pole, 0, top, 0.0150, columns=6, rows=4, wraps=0, name='banner-pole', bone='banner'),
+                 haft(pole, -0.08, 0.385, 0.0125, columns=6, rows=4, wraps=0, name='banner-bar', bone='banner')):
+        if part.name == 'banner-bar':
+            part.verts = part.verts[:, [1, 0, 2]] * [1, -1, 1] + [0, top - 0.075, 0.018]
+        part.verts = part.verts + foot
+        o.add(part)
+    for at, way, size in tips:
+        o.add(shard('banner-tip', metal, foot + np.array(at) + [0, top, 0], way, size, 0.030, 0.020, rng=np.random.default_rng(5), bone='banner'))
+
+    def place(u, v):
+        u, v = np.asarray(u, float), np.asarray(v, float)
+        x = foot[0] + mix(-0.050, 0.350, u)
+        return np.stack([x, foot[1] + top - 0.075 - 0.70 * v, foot[2] + 0.018 - 0.012 * np.sin(u * 9 + 0.6) * v - 0.02 * v], -1)
+    skin = net(o, 'flag', 'banner', place, 4, 4)
+    flag = sheet('flag', cloth, place, 18, 18, bone=skin, crease=180, ornament=ornament, density=1.0)
+    flag.clip(lambda p: hem(p.param[:, 0]) - p.param[:, 1])
+    o.add(flag)
+    return flag, skin
 
 
 # ---------- Ice ----------
@@ -34,6 +61,7 @@ def build_ice(body):
     ice.legs(o)
     ice_head(o)
     ice_mantle(o)
+    ice_banner(o)
     ice_sword(o)
     return o
 
@@ -148,25 +176,23 @@ def ice_head(o):
     mask(o, STEEL, lambda a, b: 0.010 + 0.016 * np.exp(-a / 10) * ramp(b, 4, -16) + 0.006 * ramp(b, -38, -52) + 0.004 * bell(a, 40, 14),
          lambda a: np.interp(a, [0, 7, 16, 28, 42, 84], [-2, -5, -13, -14, -11, -4]), half=62, ornament='ice-mask', trim=EDGE)
 
-    # The crown: pipes of ice in a steel gallery, tallest over the brow.
+    # The crown: short, thick blocks of ice that lean out of a steel gallery.
     def gallery(u, v):
         a, b = u * TAU - np.pi, v
         foot, _ = o.head.point(a, np.full_like(a, np.radians(20.0)), 0.030), None
-        top = o.head.middle + np.stack([np.sin(a) * 0.137, np.full_like(a, 0.165), np.cos(a) * 0.150 - 0.012], -1)
+        top = o.head.middle + np.stack([np.sin(a) * 0.160, np.full_like(a, 0.150), np.cos(a) * 0.170 - 0.012], -1)
         p = mix(foot, top, b[..., None] ** 0.9)
         p[..., 1] += 0.024 * np.abs(np.sin(a * 5.5)) * b + 0.020 * np.cos(a) * b
         return p
     band = sheet('crown', STEEL, gallery, 66, 4, bone='head', flip=False, density=1.6, ornament='ice-crown', crease=50)
     edged(o, band, rim=0.007, width=0.006, height=0.003)
     rng = np.random.default_rng(41)
-    for k in range(11):
-        a = (k / 11) * TAU
-        tall = 0.180 + 0.062 * np.cos(a) + (0.024 if k % 2 == 0 else -0.026)
-        if k == 0:
-            tall += 0.045
-        foot = o.head.middle + np.array([np.sin(a) * 0.120, 0.090, np.cos(a) * 0.132 - 0.012])
-        way = unit([np.sin(a) * 0.17, 1, np.cos(a) * 0.15 - 0.02])
-        o.add(crystal('pipe', CRYSTAL, foot, way, tall + 0.06, 0.0245, depth=0.0225, shoulder=0.87, side=(np.cos(a), 0, -np.sin(a)), rng=rng, bone='head', density=1.1))
+    for k in range(10):
+        a = (k / 10) * TAU
+        tall = 0.145 + (0.026 if k % 2 == 0 else -0.012) + 0.012 * np.cos(a)
+        foot = o.head.middle + np.array([np.sin(a) * 0.126, 0.080, np.cos(a) * 0.136 - 0.012])
+        way = unit([np.sin(a) * 0.46, 1, np.cos(a) * 0.42 - 0.02])
+        o.add(crystal('pipe', CRYSTAL, foot, way, tall, 0.040, depth=0.026, shoulder=0.80, side=(np.cos(a), 0, -np.sin(a)), rng=rng, bone='head', density=1.1))
 
 
 def ice_mantle(o):
@@ -180,16 +206,24 @@ def ice_mantle(o):
     def middle(a):
         way = np.stack([np.sin(a), 0 * a, np.cos(a)], -1)
         side = np.abs(np.sin(a))
-        rx, rz = 0.232, 0.150
-        return np.stack([rx * np.sin(a), 1.592 - 0.030 * side ** 2 - 0.060 * np.clip(np.cos(a), 0, 1) ** 1.2 + 0.018 * np.clip(-np.cos(a), 0, 1), -0.022 + rz * np.cos(a)], -1), way
-    fur_roll(o, FUR, middle, 'spine_03', np.random.default_rng(51), rows=(2.6, 1.95, 1.3, 0.65, 0.05, -0.5), around=(36, 4), thick=0.050, length=0.076, width=0.0088, count=3)
+        rx, rz = 0.300, 0.185
+        return np.stack([rx * np.sin(a), 1.585 - 0.055 * side ** 2 - 0.075 * np.clip(np.cos(a), 0, 1) ** 1.2 + 0.018 * np.clip(-np.cos(a), 0, 1), -0.022 + rz * np.cos(a)], -1), way
+    fur_roll(o, FUR, middle, 'spine_03', np.random.default_rng(51), rows=(2.6, 1.9, 1.2, 0.5, -0.2), around=(34, 5), thick=0.078, length=0.110, width=0.0135, count=2)
 
-    place = cloak_shape(0.285, 1.545, lambda u: 0.085 + 0.02 * np.cos(np.asarray(u) * TAU * 3), back=0.030, wide=0.36)
-    skin = net(o, 'cape', 'spine_03', place, 5, 5)
-    cloak = sheet('cape', ice.CLOTH, place, 30, 15, bone=skin, crease=180, ornament='ice-cape', density=0.75)
+    place = cloak_shape(0.355, 1.545, lambda u: 0.060 + 0.02 * np.cos(np.asarray(u) * TAU * 3), back=0.030, wide=0.25, wrap_at=0.24, wrap_by=0.24, folds=4, depth=0.026)
+    skin = net(o, 'cape', 'spine_03', place, 6, 5)
+    cloak = sheet('cape', ice.CLOTH, place, 32, 14, bone=skin, crease=180, ornament='ice-cape', density=0.75)
     o.add(cloak)
-    for band in cloak.trim(0.024, 0.009, FUR, only=lambda q: q[1] < 1.40):
+    for band in cloak.trim(0.052, 0.022, FUR, only=lambda q: q[1] < 1.40):
         band.bone = skin
+        o.add(band)
+
+
+def ice_banner(o):
+    flag, skin = banner(o, STEEL, CRYSTAL, ice.CLOTH, 'ice-banner', hem=lambda u: 1 - 0.30 * np.abs(u * 2 - 1),
+                        tips=[((0, -0.01, 0), (0, 1, 0), 0.085), ((-0.08, -0.075, 0.018), (-1, 0, 0), 0.04), ((0.385, -0.075, 0.018), (1, 0, 0), 0.04)])
+    for band in flag.trim(0.022, 0.006, EDGE):
+        band.name, band.bone = 'flag-band', skin
         o.add(band)
 
 
@@ -235,6 +269,7 @@ def build_volcano(body):
     volcano.legs(o)
     volcano_head(o)
     volcano_cloak(o)
+    volcano_banner(o)
     volcano_sword(o)
     return o
 
@@ -363,8 +398,8 @@ def volcano_head(o):
     def cone(u, v):
         a = u * TAU
         gap = np.exp(-(wrap(a - 0.40) / 0.36) ** 2)
-        r = np.interp(v, [0, 0.62, 0.70, 1.0], [0.122, 0.096, 0.080, 0.003])
-        yy = np.interp(v, [0, 0.62, 0.70, 1.0], [0.070, 0.270, 0.240, 0.170]) - 0.130 * gap * ramp(v, 0.2, 0.62)
+        r = np.interp(v, [0, 0.62, 0.70, 1.0], [0.136, 0.128, 0.110, 0.003])
+        yy = np.interp(v, [0, 0.62, 0.70, 1.0], [0.070, 0.185, 0.165, 0.130]) - 0.070 * gap * ramp(v, 0.2, 0.62)
         return middle + np.stack([np.sin(a) * r, yy, np.cos(a) * r * 1.06], -1)
     o.add(sheet('crater', LAVA, cone, 24, 8, flip=True, bone='head', density=1.3))
     rng = np.random.default_rng(63)
@@ -373,10 +408,10 @@ def volcano_head(o):
         a = (k + 0.18) / count * TAU
         gap = np.exp(-(wrap(a - 0.40) / 0.40) ** 2)
         peak = np.exp(-(wrap(a + 2.3) / 0.9) ** 2)  # highest behind, on the right
-        tall = (0.235 + 0.115 * peak) * (1 - 0.62 * gap) * rng.uniform(0.86, 1.12)
-        foot = middle + np.array([np.sin(a) * 0.128, 0.078, np.cos(a) * 0.138])
-        way = unit([-np.sin(a) * 0.09, 1, -np.cos(a) * 0.09])
-        o.add(column('crown-column', BASALT, foot, way, tall, 0.0370 * rng.uniform(0.86, 1.10), rng, slant=0.80, taper=0.84, bone='head', density=1.1))
+        tall = (0.150 + 0.045 * peak) * (1 - 0.50 * gap) * rng.uniform(0.86, 1.12)
+        foot = middle + np.array([np.sin(a) * 0.138, 0.070, np.cos(a) * 0.146])
+        way = unit([np.sin(a) * 0.22, 1, np.cos(a) * 0.22])
+        o.add(column('crown-column', BASALT, foot, way, tall, 0.0440 * rng.uniform(0.86, 1.10), rng, slant=0.80, taper=0.84, bone='head', density=1.1))
         foot = foot + np.array([np.sin(a + 0.28) * 0.016, 0.004, np.cos(a + 0.28) * 0.016])
         o.add(column('crown-column', BASALT, foot, way, tall * rng.uniform(0.30, 0.62), 0.026, rng, slant=0.6, taper=0.85, bone='head', density=1.1))
 
@@ -391,15 +426,22 @@ def volcano_head(o):
 def volcano_cloak(o):
     def cowl(u, v):
         a = u * TAU - np.pi
-        r = np.interp(v, [0, 0.25, 0.6, 1], [0.100, 0.130, 0.190, 0.238]) + 0.008 * np.sin(v * 15 + 2 * np.cos(a)) + 0.006 * np.sin(a * 6 + v * 5) * v
-        yy = np.interp(v, [0, 0.25, 0.6, 1], [1.665, 1.620, 1.585, 1.520]) - 0.050 * np.clip(np.cos(a), 0, 1) ** 1.5 * v
+        r = np.interp(v, [0, 0.25, 0.6, 1], [0.100, 0.140, 0.235, 0.335]) + 0.008 * np.sin(v * 15 + 2 * np.cos(a)) + 0.006 * np.sin(a * 6 + v * 5) * v
+        yy = np.interp(v, [0, 0.25, 0.6, 1], [1.665, 1.625, 1.590, 1.455]) - 0.050 * np.clip(np.cos(a), 0, 1) ** 1.5 * v
         return np.stack([1.10 * r * np.sin(a), yy, 0.014 - 0.034 * v + r * 0.84 * np.cos(a)], -1)
     wrapped = sheet('cowl', volcano.CLOTH, cowl, 30, 7, flip=True, bone=lambda p: {'spine_03': 1 - ramp(p[:, 1], 1.57, 1.65), 'neck_01': ramp(p[:, 1], 1.57, 1.65)}, crease=180, ornament='volcano-hood')
     wrapped.clip(lambda p: 1 - 0.20 * zigzag(p.param[:, 0], 191, 12) - p.param[:, 1])
     o.add(wrapped)
 
-    place = cloak_shape(0.290, 1.540, 0.075, back=0.030, wide=0.42, folds=2.6, depth=0.026)
-    skin = net(o, 'cape', 'spine_03', place, 5, 5)
+    # Slabs of stone lie on it like a yoke, over the back and both shoulders.
+    rng = np.random.default_rng(81)
+
+    def yoke(u, v):
+        return cowl(1 - np.asarray(u), mix(0.42, 0.97, v))
+    o.add(slabs('mantle-slabs', ROCK, yoke, (1.55, 0.24), 30, 0.040, rng, gap=0.014, keep=lambda p, u, v: abs(u - 0.5) > 0.12, bone='spine_03'))
+
+    place = cloak_shape(0.385, 1.520, 0.060, back=0.045, wide=0.36, wrap_at=0.24, wrap_by=0.24, folds=3.6, depth=0.030)
+    skin = net(o, 'cape', 'spine_03', place, 6, 5)
     cloak = sheet('cape', volcano.CLOTH, place, 32, 16, bone=skin, crease=180, ornament='volcano-cape', density=0.8)
 
     def torn(p):
@@ -412,6 +454,11 @@ def volcano_cloak(o):
         return out
     cloak.clip(torn)
     o.add(cloak)
+
+
+def volcano_banner(o):
+    banner(o, IRON, ROCK, volcano.CLOTH, 'volcano-banner', hem=lambda u: 1 - 0.13 * np.floor(np.abs(np.asarray(u) * 5 - 2.5)) - 0.05 * zigzag(u, 211, 9),
+           tips=[((x, -0.02, 0), (x * 6, 1, 0), size) for x, size in ((0, 0.09), (-0.026, 0.055), (0.026, 0.065))] + [((0.385, -0.075, 0.018), (1, 0.2, 0), 0.045)])
 
 
 def volcano_sword(o):

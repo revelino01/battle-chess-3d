@@ -160,7 +160,7 @@ export class Cloth {
     const { p, rest } = this.fighter;
     if (p[this.anchor].y < 0.62) return; // whoever sits or lies has the cloth over the legs, not round them
     const { chains, columns, rows } = this;
-    for (let r = 2; r <= rows; r++) {
+    for (let r = rows > 4 ? 2 : 1; r <= rows; r++) {
       let height = 0;
       for (const chain of chains) height += chain[r].now.y / columns;
       // Where the legs are at this height.

@@ -45,7 +45,8 @@ To rebuild (Python with `bpy`, `numpy`, `scipy` and `pillow`); add `light` for t
 King, queen and bishop of both armies, and light versions of all pieces for the board. The only
 outside source is the CC0 MakeHuman data named above: base mesh, body and face targets, rig and
 weights. Costumes, crowns, weapons, emblems, signs, textures, spells and all movement (idle, walk,
-attack and death in `src/pieces/motions/`) are original work for this project. They come from the
+attack and death in `src/pieces/motions/`) are original work for this project, and so are the kings'
+banners, the queens' haloes and the bishops' rune rings. They come from the
 themes of ice and volcano and from general historical armour and dress, not from any other work.
 No animation clips are used.
 

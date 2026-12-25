@@ -95,12 +95,12 @@ def ferns(s, spots, length):
         fern(s, (x, y), np.radians(angle), length)
 
 
-def shard_mark(s, at, size, **values):
-    """The Ice mark: a split shard over three rising chevrons."""
+def shard_mark(s, at, size, up=1, **values):
+    """The Ice mark: a split shard over three rising chevrons. up=-1 on cloth that is measured from the top down."""
     at = np.asarray(at, float)
 
     def q(points):
-        return at + np.asarray(points) * size / s.size
+        return at + np.asarray(points) * [1, up] * size / s.size
     s.shape(q([(-0.05, 0.02), (-0.05, 0.95), (-0.34, 0.42)]), **values)
     s.shape(q([(0.05, 0.02), (0.05, 0.95), (0.34, 0.42)]), **values)
     for k, y in enumerate((-0.18, -0.44, -0.70)):
@@ -108,12 +108,12 @@ def shard_mark(s, at, size, **values):
         s.line(q([(-w, y + 0.26), (0, y), (w, y + 0.26)]), size * 0.085, **values)
 
 
-def ember_mark(s, at, size, **values):
-    """The Volcano mark: three broken peaks inside an open ring."""
+def ember_mark(s, at, size, up=1, **values):
+    """The Volcano mark: three broken peaks inside an open ring. up=-1 as for Ice."""
     at = np.asarray(at, float)
 
     def q(points):
-        return at + np.asarray(points) * size / s.size
+        return at + np.asarray(points) * [1, up] * size / s.size
     for a0, a1 in ((-0.35, 1.1), (1.45, 2.2), (2.45, 3.5), (3.85, 5.55)):
         a = np.linspace(a0, a1, 24)
         s.line(q(np.stack([np.cos(a), np.sin(a)], -1)), size * 0.13, **values)
@@ -188,9 +188,9 @@ def _cape(mark, seed):
             s.shape([(x, 0.061), (x + 0.013, 0.075), (x, 0.089), (x - 0.013, 0.075)], height=0.5, inlay=0)
         for x in (0.035, 0.965):
             s.line([(x, 0), (x, 1)], 0.004, height=0.6, inlay=1)
-        shard_mark(s, (0.5, 0.56), 0.105, height=0.64, inlay=1)
+        shard_mark(s, (0.5, 0.56), 0.105, up=-1, height=0.64, inlay=1)
     else:
-        ember_mark(s, (0.5, 0.60), 0.115, height=0.60, inlay=1)
+        ember_mark(s, (0.5, 0.60), 0.115, up=-1, height=0.60, inlay=1)
         for k in range(30):
             x = k / 30
             s.line([(x, 0.30), (x + 1 / 60, 0.33), (x + 1 / 30, 0.30)], 0.003, height=0.6, inlay=0.9)
@@ -200,11 +200,11 @@ def _cape(mark, seed):
 
 def _banner(mark, seed):
     """One large mark that can be read from across the board."""
-    s = Sheet(seed, 0.48, 0.80)
+    s = Sheet(seed, 0.40, 0.70)
     if mark == 'ice':
-        shard_mark(s, (0.5, 0.52), 0.190, height=0.64, inlay=1)
+        shard_mark(s, (0.5, 0.47), 0.190, up=-1, height=0.64, inlay=1)
     else:
-        ember_mark(s, (0.5, 0.56), 0.185, height=0.60, inlay=1, glow=0.8)
+        ember_mark(s, (0.5, 0.47), 0.165, up=-1, height=0.60, inlay=1, glow=0.8)
         for x in (0.04, 0.96):
             s.line([(x, 0), (x, 1)], 0.012, height=0.6, inlay=0.9)
     return s
@@ -343,7 +343,7 @@ def _hem(seed, width, height):
 
 def _tabard():
     s = Sheet(45, 0.17, 0.40)
-    ember_mark(s, (0.5, 0.60), 0.052, height=0.62, inlay=1)
+    ember_mark(s, (0.5, 0.60), 0.052, up=-1, height=0.62, inlay=1)
     for x in (0.07, 0.93):
         s.line([(x, 0), (x, 1)], 0.0035, height=0.6, inlay=0.9)
     return s

@@ -20,7 +20,7 @@ export const RANK = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen'
 /** How tall each piece stands from its feet to its crown, in squares. */
 export const TALL = Object.fromEntries(Object.entries(RANK).map(([type, rank]) => [type, KING * SHARE[rank]]));
 /** The same with the lance, the staff, the banner and the halo. */
-export const HEIGHT = { p: 0.95, b: 1.42, q: 1.36, k: 1.66, n: 1.80, r: 1.31 };
+export const HEIGHT = { p: 0.95, b: 1.46, q: 1.36, k: 1.66, n: 1.80, r: 1.31 };
 /** From the middle of a person to what a weapon meets, in metres of the model. */
 const FRONT = 0.158;
 

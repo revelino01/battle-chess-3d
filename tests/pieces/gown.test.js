@@ -1,4 +1,4 @@
-// The queen's gown: always round both legs, never through the floor, whatever she does.
+// The queen's gown and the bishop's robe: always round both legs, never through the floor, whatever they do.
 import { Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { squareToWorld } from '../../src/core/coords.js';
@@ -14,9 +14,9 @@ const inside = (x, z, ring) => ring.reduce((odd, a, i) => {
   return (a.z > z) !== (b.z > z) && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x ? !odd : odd;
 }, false);
 
-/** Rows of the gown that a shin has left. */
+/** Rows of the gown or robe that a shin has left. */
 function escaped(body) {
-  const { chains, rows } = body.cloths.find((c) => c.name === 'gown');
+  const { chains, rows } = body.cloths.find((c) => c.name === 'gown' || c.name === 'robe');
   const out = [];
   if (body.p.pelvis.y < 0.66) return out;
   for (let r = 1; r <= rows; r++) {
@@ -64,11 +64,16 @@ describe.each(ARMIES)('the gown of the %s queen', (army) => {
   });
 });
 
-it.each([['w', 'd1', 'd8'], ['b', 'a8', 'h1'], ['w', 'e4', 'e5'], ['b', 'h4', 'c4']])('it stays round her in the whole fight of %sq from %s to %s, at 60 and at 25 pictures a second', async (color, from, to) => {
+it.each(ARMIES)('the robe of the %s bishop goes round both legs too', async (army) => {
+  const actor = await load(army, 'bishop', true);
+  for (const action of ['idle', 'walk', 'attack']) play(actor, action, ROSTER.bishop.motions[action].end ?? 3, (t) => expect(escaped(actor.body), `${action} ${t.toFixed(2)}`).toEqual([]));
+});
+
+it.each([['w', 'q', 'd1', 'd8'], ['b', 'q', 'a8', 'h1'], ['w', 'q', 'e4', 'e5'], ['b', 'q', 'h4', 'c4'], ['w', 'b', 'c1', 'h6'], ['b', 'b', 'd5', 'e4']])('it stays round %s%s in the whole fight from %s to %s, at 60 and at 25 pictures a second', async (color, type, from, to) => {
   const { store } = await board();
   const place = (square) => { const { x, z } = squareToWorld(square); return new Vector3(x, 0, z); };
   for (const step of [1 / 60, 1 / 25]) {
-    const attacker = makeFighter('q', color, store.light.get(`${color}q`));
+    const attacker = makeFighter(type, color, store.light.get(color + type));
     const other = color === 'w' ? 'b' : 'w';
     const victim = makeFighter('p', other, store.light.get(`${other}p`));
     const stage = sceneFor({ attacker, victim, from: place(from), at: place(to), to: place(to), clocks: { attacker: () => 0, victim: () => 0 }, fast: false });

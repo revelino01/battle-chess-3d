@@ -39,7 +39,7 @@ export const ROSTER = {
   },
   bishop: {
     motions: bishop,
-    kit: { bladeLength: 0.84, cloth: { robe: { dense: true, bodies: LONG, wind: 0.25, pull: 0.1, memory: 0.045 } } },
+    kit: { bladeLength: 0.72, cloth: { robe: { dense: true, round: 0.10, bodies: LONG, wind: 0.25, pull: 0.1, memory: 0.085 } } },
   },
   pawn: { motions: pawn, kit: {} },
 };

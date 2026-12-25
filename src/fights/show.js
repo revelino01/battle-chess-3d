@@ -127,13 +127,13 @@ export class Show {
     for (const [name, o] of ACTS[kind].sounds[what] ?? []) this.play(name, o.volume, o.rate * (slow < 0.6 ? 0.8 : 1));
   }
 
-  /** Ice or fire runs over the ground and ends exactly under the victim. */
+  /** A ring of light leaves the runes; ice or fire follows it over the ground and ends exactly under the victim. */
   #cast({ attacker }, length) {
     const { army, group } = attacker;
     const spell = this.spells[army];
-    spell.start(group.matrixWorld);
-    spell.group.scale.z = length / 3.0;
-    spell.group.updateMatrixWorld(true);
+    const { ring } = attacker.body.p;
+    spell.start(group.matrixWorld, { from: ring, stretch: length / 3.0 / group.matrixWorld.getMaxScaleOnAxis() });
+    if (ring) this.effects.burst(this.effects.sparks[army], ring.clone().applyMatrix4(group.matrixWorld), 26, 1.6, { size: 0.008, life: 0.5, gravity: 1.5, drag: 1.8, stretch: 0.8 }, { up: 0.2, wide: 0.12 });
     this.effects.cloud(spell.point(-0.1), 9, { speed: 0.9, size: 0.30, thick: 0.35, life: 0.8, wide: 0.06, warm: warmth(army) });
     this.shake = Math.max(this.shake, 0.012);
     this.play('heavy', 0.7, army === 'ice' ? 0.95 : 0.7);

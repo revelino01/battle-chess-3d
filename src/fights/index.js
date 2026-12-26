@@ -215,7 +215,7 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
       const two = borrow(victim, true);
       const clocks = { attacker: () => crowd.clockOf(attacker.object), victim: () => crowd.clockOf(victim.object) };
       const rest = others([attacker.object, victim.object]);
-      let sunk = [];
+      let sunk = []; // [{ object, h, clearing }]: out of the way for the whole fight, or only while it is dangerous there
       const stood = new Map(rest.map(({ object }) => [object, object.quaternion.clone()]));
       const restore = () => {
         for (const { object } of sunk) object.position.y = 0;
@@ -233,13 +233,17 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
       };
       try {
         const stage = sceneFor({ attacker: one.fighter, victim: two.fighter, from, at, to: goal, clocks, fast, meteor: show.meteors[one.fighter.army], quiver: show.quivers[one.fighter.army], ground: show.grounds[one.fighter.army] });
+        for (const spell of show.spells) spell.calm = show.calm;
         stage.from0 = from;
         stage.at0 = at;
         one.fighter.settle(24);
         two.fighter.settle(24);
         const near = rest.map(({ type, object }) => ({ type, object, x: object.position.x, z: object.position.z, h: HEIGHT[type] }));
         const hidden = lens.start(stage, near);
-        sunk = near.filter((piece) => hidden.includes(piece) || inTheWay(piece, from, at, goal, attacker.type) || stage.crosses?.(piece));
+        for (const piece of near) {
+          if (hidden.includes(piece) || inTheWay(piece, from, at, goal, attacker.type) || stage.crosses?.(piece)) sunk.push(piece);
+          else if (stage.touches?.(piece)) sunk.push(Object.assign(piece, { clearing: stage.clearing }));
+        }
         const length = new Clock(fast ? [] : stage.slow).duration(stage.end) / (stage.rate ?? 1);
         const rate = (stage.rate ?? 1) * (fast ? Math.max(1, length / (stage.quick ?? FAST.capture)) : 1);
         return perform({
@@ -248,7 +252,10 @@ export function createFightDirector({ scene, camera, renderer = null, sound = nu
             const left = now.length - now.seen;
             const hurry = fast ? 2.4 : 1;
             const down = Math.min(smooth(now.seen * hurry / SINK), smooth(left * hurry / SINK));
-            for (const { object, h } of sunk) object.position.y = -Math.min(DEEP, h + 0.15) * down;
+            for (const { object, h, clearing: c } of sunk) {
+              const share = c ? Math.min(smooth((t - c.from) / c.down), 1 - smooth((t - c.back) / c.up)) : down;
+              object.position.y = -Math.min(DEEP, h + 0.15) * share;
+            }
             if (stage.tremble) {
               for (const piece of near) {
                 const move = stage.tremble(piece, t);

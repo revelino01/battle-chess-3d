@@ -48,7 +48,7 @@ export class FightCamera {
     const along = Math.atan2(line.x, line.z);
     const player = Math.atan2(camera.position.x, camera.position.z);
     // On a narrow screen the camera looks more along the fight, so both stay large.
-    const { turns, lifts, margin, least, side: wish } = {
+    const { turns, lifts, margin, least, side: wish, reach } = {
       turns: narrow ? [35, 50, 145, 130] : [62, 80, 100, 118], lifts: narrow ? [30, 38] : [20, 29], margin: narrow ? 0.80 : 0.70, least: 2.3, ...scene.view?.(narrow),
     };
     let best = null;
@@ -59,7 +59,10 @@ export class FightCamera {
           const back = new Vector3(Math.sin(angle) * Math.cos(lift / deg), Math.sin(lift / deg), Math.cos(angle) * Math.cos(lift / deg));
           const hidden = this.#hiding(back, pieces).length;
           const swing = Math.abs(turnTo(player, angle, 1) - player);
-          const score = hidden * 0.55 + swing * 0.75 + (lift - 20) * 0.02 + Math.abs(a - 90) * 0.004 + (wish && wish !== side ? 0.9 : 0);
+          // Far out on the land stand crystals and rocks as tall as a house.
+          const middle = scene.from0.clone().lerp(scene.at0, 0.5).addScaledVector(back, 8);
+          const outside = reach ? Math.max(0, Math.hypot(middle.x, middle.z) - reach) : 0;
+          const score = outside * 2 + hidden * 0.55 + swing * 0.75 + (lift - 20) * 0.02 + Math.abs(a - 90) * 0.004 + (wish && wish !== side ? 0.9 : 0);
           if (!best || score < best.score) best = { score, angle, lift, side, back };
         }
       }
@@ -71,7 +74,12 @@ export class FightCamera {
       sample();
     }
     const { split } = this;
-    if (split === null) view.plan(this.samples, [{ t: 0, v: [angle * deg - drift, lift + 3] }, { t: scene.hit, v: [angle * deg, lift] }, { t: Math.max(scene.hit + 0.5, scene.end), v: [angle * deg + drift * 0.6, lift + 3] }], { margin, least });
+    if (scene.tilt) {
+      // A scene may say how the camera sinks and rises on the way.
+      const keys = scene.tilt();
+      const last = scene.end;
+      view.plan(this.samples, keys.map(([t, more]) => ({ t, v: [angle * deg + drift * (1.6 * t / last - 1), lift + more] })), { margin, least });
+    } else if (split === null) view.plan(this.samples, [{ t: 0, v: [angle * deg - drift, lift + 3] }, { t: scene.hit, v: [angle * deg, lift] }, { t: Math.max(scene.hit + 0.5, scene.end), v: [angle * deg + drift * 0.6, lift + 3] }], { margin, least });
     else {
       // Both pictures are taken from the same side, so what flies to the right goes on flying to the right.
       view.plan(this.samples.filter(({ t }) => t < split), [{ t: 0, v: [angle * deg - drift, lift + 3] }, { t: split, v: [angle * deg, lift] }], { margin, least });
@@ -116,8 +124,9 @@ export class FightCamera {
       const wide = r / (away * view.widest);
       return { left: cx - wide, right: cx + wide, low: cy - h / 2 * tall, high: cy + h / 2 * tall, away };
     };
-    for (let i = 1; i < 10; i++) {
-      const t = scene.end * i / 10;
+    const looks = scene.tilt ? 22 : 10; // a camera that travels has to be asked more often
+    for (let i = 1; i < looks; i++) {
+      const t = scene.end * i / looks;
       this.#at(t).film(t);
       proxy.updateMatrixWorld(true);
       proxy.matrixWorldInverse.copy(proxy.matrixWorld).invert();

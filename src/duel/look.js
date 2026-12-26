@@ -18,6 +18,12 @@ export function dress(pawn, anisotropy, environment) {
     uTime: { value: 0 }, uWound: { value: new Vector3(0, -9, 0) }, uSpread: { value: 0 },
     uRim: { value: new Color(volcano ? 0xff6a2a : 0x7fbfff).multiplyScalar(volcano ? 0.30 : 0.26) },
   };
+  // A greatsword can heat up: where its blade lies in the modelled pose, and how hot it is.
+  if (volcano) Object.assign(uniforms, { uForge: { value: 0 }, uGuard: { value: new Vector3() }, uTip: { value: new Vector3(0, 1, 0) } });
+  if (volcano && pawn.bladeLength && pawn.rest?.weapon) {
+    uniforms.uGuard.value.copy(pawn.rest.weapon);
+    uniforms.uTip.value.copy(pawn.limbs.r.along).multiplyScalar(pawn.bladeLength);
+  }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -31,6 +37,7 @@ export function dress(pawn, anisotropy, environment) {
         uniform vec3 uWound;
         uniform float uSpread;
         uniform vec3 uRim;
+        ${volcano ? 'uniform float uForge;\nuniform vec3 uGuard;\nuniform vec3 uTip;' : ''}
         float gMark;
         float gEdge;
         float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -61,7 +68,17 @@ export function dress(pawn, anisotropy, environment) {
              totalEmissiveRadiance += vec3(1.0, 0.20, 0.03) * (gEdge * 1.4 + vein * gMark * 1.9 * (1.0 - 0.7 * smoothstep(0.8, 1.25, uSpread)) * (0.7 + 0.3 * sin(uTime * 4.0 + vOwn.y * 20.0)));
            }`}
         float grazing = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 4.0);
-        totalEmissiveRadiance += uRim * grazing;`);
+        totalEmissiveRadiance += uRim * grazing;${volcano ? `
+        if (uForge > 0.0) {
+          vec3 fromGuard = vOwn - uGuard;
+          float up = dot(fromGuard, uTip) / dot(uTip, uTip);
+          float beside = length(fromGuard - uTip * up);
+          float steel = smoothstep(0.13, 0.17, up) * smoothstep(1.06, 1.02, up) * smoothstep(0.110, 0.095, beside);
+          // The heat climbs from the guard; the edges are brightest, so its outline can be read against the dark.
+          float climbs = smoothstep(uForge * 1.25, uForge * 1.25 - 0.30, up);
+          float rim = smoothstep(0.018, 0.044, beside);
+          totalEmissiveRadiance += (mix(vec3(0.55, 0.055, 0.004), vec3(3.0, 0.95, 0.16), rim) * (0.75 + 0.35 * noise3(vOwn * 26.0 - vec3(0.0, uTime * 2.2, 0.0))) ) * steel * climbs * uForge;
+        }` : ''}`);
   };
   // Both fighters share the text of this function, so the shader needs its own name.
   material.customProgramCacheKey = () => `duel-${pawn.army}`;
@@ -70,6 +87,8 @@ export function dress(pawn, anisotropy, environment) {
     if (at) uniforms.uWound.value.copy(at);
     uniforms.uSpread.value = spread;
   };
+  /** How hot his blade is, 0..1. */
+  pawn.forge = (k) => { if (uniforms.uForge) uniforms.uForge.value = k; };
   pawn.glow = (time) => { uniforms.uTime.value = time; };
   material.userData.glow = pawn.glow;
 }

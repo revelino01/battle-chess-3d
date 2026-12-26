@@ -183,7 +183,7 @@ class Page {
     this.wider = { target, move };
   }
 
-  /** A queen shoots at something far ahead: look at the two of them from the side, then come back. */
+  /** A queen shoots at something far ahead, and what a king calls up stands far over him: look at it all from the side, then come back. */
   #beside() {
     const { target: post } = this.show;
     if (!post || post.share <= 0) return;
@@ -198,9 +198,10 @@ class Page {
     const side = actor.army === 'ice' ? -1 : off < 0 ? -1 : 1;
     const turn = side * MathUtils.clamp(side * off, 1.05, 1.75) - off;
     const up = Math.tan(MathUtils.degToRad(camera.fov / 2));
-    const middle = actor.world(0, 0.95, 0).lerp(post.foot.clone().setY(actor.world(0, 0.95, 0).y), 0.5);
-    const wide = post.foot.distanceTo(actor.world(0, 0, 0)) * 0.95 + 1.9;
-    const far = Math.max(back.length(), wide / (2 * up * camera.aspect), 2.9 * actor.scale / (2 * up) + 0.8);
+    const eyes = Math.max(actor.world(0, 0.95, 0).y, post.tall * 0.47);
+    const middle = actor.world(0, 0.95, 0).lerp(post.foot, 0.5).setY(eyes);
+    const wide = post.foot.distanceTo(actor.world(0, 0, 0)) * 0.95 + (post.tall ? 3.4 : 1.9);
+    const far = Math.max(back.length(), wide / (2 * up * camera.aspect), 2.9 * actor.scale / (2 * up) + 0.8, post.tall * 1.16 / (2 * up) + 1.2);
     const target = middle.sub(controls.target).multiplyScalar(post.share);
     const place = back.clone().applyAxisAngle(new Vector3(0, 1, 0), turn * post.share).setLength(MathUtils.lerp(back.length(), far, post.share));
     const move = place.sub(back).add(target);

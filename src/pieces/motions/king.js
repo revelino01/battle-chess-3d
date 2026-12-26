@@ -51,6 +51,9 @@ const HIGH = { gripR: [0, 0, 1], gripL: [-0.185, 0, 1] };
 /** Backhand: thumbs to the end of the handle, as he stands at rest. */
 const BACKHAND = { gripR: [-0.030, HALF, 1], gripL: [-0.150, HALF, 1] };
 
+/** What is coming needs room: the farther he steps back, the more it becomes a heavy leap. */
+const leap = (back) => smooth((back - 0.45) / 0.60);
+
 /** Poses written round his own middle, carried back and home again by `path`. The feet are written where they stand. */
 function blow({ path, ...clip }) {
   const made = new Clip(clip);
@@ -65,16 +68,18 @@ export const FELL = { up: 1.18, falls: 1.58, hit: 1.80, stuck: 3.00, end: 3.99 }
 
 /**
  * He heaves the sword over his head, hangs there, and brings it down into the ground before him.
- * back: how far he steps back first, metres. The point goes in about 0.8 metres before where he stood.
+ * back: how far he steps back first, metres; stays: he does not come back afterwards. The point goes in about 0.8 metres before where he stood.
  */
-export function fell({ back = 0.47 } = {}) {
+export function fell({ back = 0.85, stays = false } = {}) {
   const { up, falls, hit, stuck, end } = FELL;
   const down = { ...HIGH, hips: [0.02, 0.735, 0.03], hipsTurn: [20, 0, 0], chest: [40, 2, 0], head: [4, 0, 0], sword: [0, 0.800, 0.400], blade: [0, -0.785, 0.62], edge: [0, -0.62, -0.785] };
   const over = { ...HIGH, hips: [-0.02, 1.0, -0.08], hipsTurn: [-9, -8, 0], chest: [-20, -8, -1], head: [10, 6, 0], sword: [-0.05, 1.87, 0.03], blade: [-0.10, 0.22, -0.95], edge: [0, 0.95, 0.22] };
+  const far = leap(back);
+  const home = ([x, z, yaw]) => [x, z - (stays ? back : 0), yaw];
   const heave = (t) => 0.10 * smooth((t - hit + 0.02) / 0.03) * (1 - smooth((t - stuck - 0.10) / 0.18));
   const clip = blow({
     reach: BLADE, dig: heave, // the point goes into the ground, and has to be pulled out
-    path: [{ t: 0, v: [0] }, { t: 0.95, v: [-back], stop: true }, { t: stuck + 0.2, v: [-back], stop: true }, { t: end - 0.1, v: [0], stop: true }],
+    path: [{ t: 0, v: [0] }, { t: 0.95, v: [-back], stop: true }, { t: stuck + 0.2, v: [-back], stop: true }, { t: end - 0.1, v: [stays ? -back : 0], stop: true }],
     keys: [
       pose(0, THRONE),
       pose(0.36, THRONE, { hips: [-0.02, 0.94, -0.02], hipsTurn: [3, -8, 0], chest: [10, -10, 0], sword: [-0.07, 1.10, 0.38], blade: [-0.24, -0.93, 0.20], edge: [0.9, -0.2, 0.2] }),
@@ -98,8 +103,8 @@ export function fell({ back = 0.47 } = {}) {
       pose(end, THRONE),
     ],
     feet: {
-      left: { start: FEET.left, steps: [{ from: 0.62, to: 0.94, at: [0.22, 0.02 - back, 0.30], lift: 0.05 }, { from: falls - 0.06, to: hit - 0.02, at: [0.23, 0.34 - back, 0.12], lift: 0.13 }, { from: stuck + 0.36, to: end - 0.16, at: FEET.left, lift: 0.06 }] },
-      right: { start: FEET.right, steps: [{ from: 0.24, to: 0.60, at: [-0.24, -0.30 - back, -0.66], lift: 0.06 }, { from: stuck + 0.18, to: stuck + 0.62, at: FEET.right, lift: 0.06 }] },
+      left: { start: FEET.left, steps: [{ from: 0.62 - 0.12 * far, to: 0.94, at: [0.22, 0.02 - back, 0.30], lift: 0.05 + 0.10 * far }, { from: falls - 0.06, to: hit - 0.02, at: [0.23, 0.34 - back, 0.12], lift: 0.13 }, { from: stuck + 0.36, to: end - 0.16, at: home(FEET.left), lift: 0.06 }] },
+      right: { start: FEET.right, steps: [{ from: 0.24 - 0.04 * far, to: 0.60, at: [-0.24, -0.30 - back, -0.66], lift: 0.06 + 0.12 * far }, { from: stuck + 0.18, to: stuck + 0.62, at: home(FEET.right), lift: 0.06 }] },
     },
     lead: { hips: 0.05, hipsTurn: 0.06, chest: 0.03 },
     events: [{ t: falls - 0.05, type: 'cleave' }, { t: hit, type: 'quake' }],
@@ -109,19 +114,21 @@ export function fell({ back = 0.47 } = {}) {
 }
 
 /** The ice king: how low he has it, when the point tears the ground, when it is up, when he lowers it. */
-export const RISE = { low: 0.92, goes: 1.33, hit: 1.49, high: 1.70, stays: 2.90, end: 3.90 };
+export const RISE = { low: 0.92, goes: 1.33, hit: 1.49, high: 1.70, holds: 3.50, end: 4.50 };
 
 /**
  * Backhand, low behind his hip; then a cut that comes up out of the ground and ends over his head.
  * The point tears the ground beside the victim's square, never the victim itself.
  */
-export function rise({ back = 0.22 } = {}) {
-  const { low, goes, hit, high, stays, end } = RISE;
+export function rise({ back = 1.10, stays = false } = {}) {
+  const { low, goes, hit, high, holds, end } = RISE;
+  const far = leap(back);
+  const home = ([x, z, yaw]) => [x, z - (stays ? back : 0), yaw];
   const coil = { ...BACKHAND, hips: [-0.07, 0.80, -0.08], hipsTurn: [12, -40, 0], chest: [26, -44, -6], head: [-18, 34, 0], sword: [-0.34, 0.86, -0.04], blade: [-0.16, -0.42, -0.88], edge: [0.1, -0.86, 0.40] };
   const top = { ...BACKHAND, hips: [0.03, 1.0, 0.05], hipsTurn: [-4, 8, 0], chest: [-12, 8, 4], head: [6, -8, 0], sword: [-0.14, 1.72, 0.40], blade: [-0.22, 0.95, 0.10], edge: [0.9, 0.2, -0.3] };
   const clip = blow({
     reach: BLADE, dig: (t) => 0.03 * smooth((t - goes) / 0.06) * (1 - smooth((t - hit - 0.02) / 0.05)),
-    path: [{ t: 0, v: [0] }, { t: 0.80, v: [-back], stop: true }, { t: stays, v: [-back], stop: true }, { t: end - 0.1, v: [0], stop: true }],
+    path: [{ t: 0, v: [0] }, { t: 0.80, v: [-back], stop: true }, { t: holds, v: [-back], stop: true }, { t: end - 0.1, v: [stays ? -back : 0], stop: true }],
     keys: [
       pose(0, THRONE),
       pose(0.36, THRONE, { ...BACKHAND, hips: [-0.03, 0.93, -0.03], hipsTurn: [4, -16, 0], chest: [10, -18, -2], head: [0, 12, 0], sword: [-0.18, 1.10, 0.26], blade: [-0.30, -0.92, -0.10], edge: [0.8, -0.2, 0.4] }),
@@ -134,14 +141,14 @@ export function rise({ back = 0.22 } = {}) {
       pose(high, THRONE, top),
       pose(high + 0.16, THRONE, { ...top, hips: [0.03, 1.01, 0.05], chest: [-16, 10, 5], sword: [-0.13, 1.77, 0.36], blade: [-0.14, 0.98, -0.08] }, true),
       // He does not move until it is over.
-      pose(stays, THRONE, { ...top, hips: [0.03, 1.0, 0.05], chest: [-14, 9, 5], sword: [-0.13, 1.755, 0.37], blade: [-0.14, 0.98, -0.06] }, true),
-      pose(mix(stays, end, 0.42), THRONE, { ...BACKHAND, hips: [0.02, 0.97, 0.02], hipsTurn: [0, 6, 0], chest: [2, 6, 0], sword: [-0.22, 1.36, 0.44], blade: [-0.32, 0.10, 0.94], edge: [0.3, -0.2, -0.9] }),
-      pose(mix(stays, end, 0.76), THRONE, { ...BACKHAND, hips: [0.015, 0.975, 0], chest: [5, 2, 0], sword: [-0.03, 1.21, 0.40], blade: [-0.16, -0.98, 0.10], edge: [0.95, -0.1, -0.1] }),
+      pose(holds, THRONE, { ...top, hips: [0.03, 1.0, 0.05], chest: [-14, 9, 5], sword: [-0.13, 1.755, 0.37], blade: [-0.14, 0.98, -0.06] }, true),
+      pose(mix(holds, end, 0.42), THRONE, { ...BACKHAND, hips: [0.02, 0.97, 0.02], hipsTurn: [0, 6, 0], chest: [2, 6, 0], sword: [-0.22, 1.36, 0.44], blade: [-0.32, 0.10, 0.94], edge: [0.3, -0.2, -0.9] }),
+      pose(mix(holds, end, 0.76), THRONE, { ...BACKHAND, hips: [0.015, 0.975, 0], chest: [5, 2, 0], sword: [-0.03, 1.21, 0.40], blade: [-0.16, -0.98, 0.10], edge: [0.95, -0.1, -0.1] }),
       pose(end, THRONE),
     ],
     feet: {
-      left: { start: FEET.left, steps: [{ from: 0.56, to: 0.84, at: [0.24, 0.20 - back, 0.10], lift: 0.05 }, { from: stays + 0.40, to: end - 0.12, at: FEET.left, lift: 0.06 }] },
-      right: { start: FEET.right, steps: [{ from: 0.18, to: 0.52, at: [-0.26, -0.34 - back, -0.80], lift: 0.06 }, { from: hit + 0.02, to: high + 0.12, at: [-0.22, -0.12 - back, -0.50], lift: 0.06 }, { from: stays + 0.12, to: stays + 0.48, at: FEET.right, lift: 0.05 }] },
+      left: { start: FEET.left, steps: [{ from: 0.56 - 0.10 * far, to: 0.84, at: [0.24, 0.20 - back, 0.10], lift: 0.05 + 0.10 * far }, { from: holds + 0.40, to: end - 0.12, at: home(FEET.left), lift: 0.06 }] },
+      right: { start: FEET.right, steps: [{ from: 0.18 - 0.03 * far, to: 0.52, at: [-0.26, -0.34 - back, -0.80], lift: 0.06 + 0.12 * far }, { from: hit + 0.02, to: high + 0.12, at: [-0.22, -0.12 - back, -0.50], lift: 0.06 }, { from: holds + 0.12, to: holds + 0.48, at: home(FEET.right), lift: 0.05 }] },
     },
     lead: { hips: 0.05, hipsTurn: 0.06, chest: 0.03 },
     events: [{ t: goes - 0.02, type: 'cleave' }, { t: hit, type: 'rime' }],

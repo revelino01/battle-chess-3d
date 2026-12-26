@@ -1,16 +1,17 @@
 import { Color, CylinderGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { smooth } from '../duel/tracks.js';
-import { Fissure, SPLIT } from './fissure.js';
-import { Icicle, SPIRE } from './icicle.js';
+import { DAIS } from '../duel/arena.js';
+import { dais } from './drape.js';
+import { Fissure, SPLIT, TOWER } from './fissure.js';
+import { HIGH, Icicle, SPIRE } from './icicle.js';
 import { Meteor } from './meteor.js';
 import { leaves, Quiver } from './quiver.js';
 import { ARENA } from './sizes.js';
 
 const UP = new Vector3(0, 1, 0);
+const FLOOR = dais(DAIS);
 /** What the queens and the kings aim at here: a stone post, this far ahead for a queen and this tall in their own metres. A king's is one square ahead. */
 const POST = { far: 3.4, high: 1.35, tall: 1.75, thick: 0.20 };
-/** The icicle that fits round it. */
-const ROUND = { wide: 0.42, knee: 1.05, high: 1.75 };
 /** Seconds in the air, until the post falls apart, and until nothing is left. */
 const FLIGHT = { ice: [0.24, 0.90, 1.35], volcano: [0.16, 0.50, 1.30] };
 const STONE = new Color(0x57534f);
@@ -183,7 +184,7 @@ export class Show {
 
   #ground(army) {
     if (!this.grounds[army]) {
-      const ground = (this.grounds[army] = army === 'ice' ? new Icicle() : new Fissure());
+      const ground = (this.grounds[army] = army === 'ice' ? new Icicle(FLOOR) : new Fissure(FLOOR));
       ground.particles = this.effects.level.particles;
       ground.resize(this.pixels ?? 800);
       this.scene.add(ground.group);
@@ -200,7 +201,7 @@ export class Show {
     const { post } = this;
     if (actor.action === 'attack' && !this.range) {
       const foot = new Vector3(0, 0, ARENA / scale).applyMatrix4(body.group.matrixWorld);
-      this.range = { ground, time: 0, foot, tall: army === 'ice' ? ROUND.high * ARENA : POST.tall * scale * 1.15, scale: scale * 0.92, hit: null, gone: Infinity };
+      this.range = { ground, time: 0, foot, tall: (army === 'ice' ? HIGH : TOWER * 1.1) * ARENA, scale: scale * 0.92, hit: null, gone: Infinity };
     }
     const { range } = this;
     if (!range) {
@@ -249,7 +250,7 @@ export class Show {
     const { ground, foot } = range;
     range.hit = range.time;
     range.gone = range.time + ground.times.gone;
-    ground.start({ from, to: foot, unit: ARENA, tall: POST.tall * range.scale / ARENA, fit: ROUND, times: (army === 'ice' ? SPIRE : SPLIT).full });
+    ground.start({ from, to: foot, unit: ARENA, tall: POST.tall * range.scale / ARENA, times: (army === 'ice' ? SPIRE : SPLIT).full });
     body.gust(from.clone().sub(foot).setY(0.1 * ARENA), 0.10);
     return { from, foot, times: ground.times, later: (after, run) => this.due.push({ time: this.time + after, run }) };
   }
@@ -331,8 +332,8 @@ export class Show {
   /** The post that a queen or a king aims at, for as long as the camera should show it as well. */
   get target() {
     if (!this.range) return null;
-    const { time, foot, scale, gone, tall = POST.tall * scale } = this.range;
-    return { foot, top: foot.clone().setY(tall), share: smooth(time / 0.55) * (1 - smooth((time - gone + 0.3) / 0.9)) };
+    const { time, foot, scale, gone, tall = 0 } = this.range;
+    return { foot, tall, share: smooth(time / 0.55) * (1 - smooth((time - gone + 0.3) / 0.9)) };
   }
 
   /** What the camera should have in the picture besides the piece: the circle, for as long as `share` is above 0. */

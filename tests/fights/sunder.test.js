@@ -1,13 +1,15 @@
 // The kings' captures: the ground splits, or an icicle grows, and afterwards the board is as it was.
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { squareToWorld } from '../../src/core/coords.js';
 import { Clock } from '../../src/duel/tracks.js';
 import { LEVELS } from '../../src/duel/quality.js';
 import { makeFighter } from '../../src/fights/fighters.js';
 import { sceneFor } from '../../src/fights/scenes.js';
-import { MOUTH } from '../../src/pieces/fissure.js';
-import { FIT } from '../../src/pieces/icicle.js';
+import { BOARD } from '../../src/pieces/drape.js';
+import { BEYOND, COLUMN, Fissure, MOUTH, riftOf, TOWER } from '../../src/pieces/fissure.js';
+import { CLEAR, HIGH, Icicle, REACH, WIDE } from '../../src/pieces/icicle.js';
+import { KING } from '../../src/pieces/sizes.js';
 import { OTHER, board } from './load.js';
 
 const TYPES = ['p', 'n', 'b', 'r', 'q', 'k'];
@@ -47,10 +49,10 @@ describe('the blow', () => {
       if (!fast) expect(long, name).toBeGreaterThan(4);
       expect(long, name).toBeLessThan(fast ? 2.5 : 6);
       const { mark, way } = stage;
-      const flat = mark.clone().sub(place(from));
-      // On the line between the two, short of the victim.
+      // In front of where he has stepped back to, on the line to the victim and short of it.
+      const flat = mark.clone().sub(stage.stand);
       expect(flat.dot(way), name).toBeGreaterThan(0.3);
-      expect(flat.dot(way), name).toBeLessThan(stage.far - 0.25);
+      expect(flat.dot(way), name).toBeLessThan(stage.far + stage.back - (color === 'w' ? WIDE - 0.15 : 0.6));
       expect(flat.addScaledVector(way, -flat.dot(way)).length(), name).toBeLessThan(0.38);
       stage.show(0);
       stage.show(stage.hit);
@@ -112,10 +114,201 @@ describe('the blow', () => {
       }
     }
   });
+});
 
-  it('what comes out of the ground stays away from the neighbours', () => {
-    expect(MOUTH).toBeLessThan(0.5);
-    for (const { wide } of Object.values(FIT)) expect(wide).toBeLessThanOrEqual(0.6);
+describe('the size of it', () => {
+  it('is measured in squares, and far larger than one', () => {
+    for (const [from, to] of WAYS) {
+      const stage = staged(pair('b', 'p'), from, to);
+      const long = stage.mark.distanceTo(stage.at);
+      const rift = riftOf(long);
+      expect(rift.end).toBeGreaterThan(4);
+      expect(rift.end).toBeLessThan(6);
+      const wide = rift.half(long, 1) + rift.half(long, -1);
+      expect(wide).toBeGreaterThan(1);
+      expect(wide).toBeLessThan(1.5);
+      expect(rift.middle(long)).toBeLessThan(0.05);
+      expect(rift.branches().length).toBeGreaterThan(4);
+    }
+    expect(BEYOND).toBeGreaterThan(3);
+    expect(TOWER / KING).toBeGreaterThan(2);
+    expect(TOWER / KING).toBeLessThan(3);
+    expect(WIDE * 2).toBeGreaterThan(2);
+    expect(WIDE * 2).toBeLessThan(3);
+    expect(HIGH / KING).toBeGreaterThan(3);
+    expect(HIGH / KING).toBeLessThan(4);
+  });
+
+  it('the ice is as large as it says, and has no spikes on the side of the king', () => {
+    const p = new Icicle().near.geometry.attributes.position;
+    let [high, wide, king] = [0, 0, 0];
+    for (let i = 0; i < p.count; i++) {
+      const far = Math.hypot(p.getX(i), p.getZ(i));
+      high = Math.max(high, p.getY(i));
+      wide = Math.max(wide, far);
+      if (p.getZ(i) < 0 && Math.abs(p.getX(i)) < 0.5) king = Math.max(king, far);
+    }
+    expect(high).toBeCloseTo(HIGH, 1);
+    expect(wide).toBeLessThan(REACH + 0.1);
+    expect(wide).toBeGreaterThan(WIDE + 0.2);
+    expect(king).toBeLessThan(CLEAR);
+  });
+});
+
+describe('the king', () => {
+  it.each(COLORS.flatMap((c) => [false, true].map((fast) => [c, fast])))('of %s (fast %s) is never inside the ice, the lava or the rift', (color, fast) => {
+    const o = pair(color, 'r');
+    const { body, group } = o.attacker;
+    for (const [from, to] of WAYS) {
+      const stage = staged(o, from, to, fast);
+      const { hit, times, at, way, mark } = stage;
+      const long = mark.distanceTo(at);
+      const rift = riftOf(long);
+      const v = new Vector3();
+      stage.show(0);
+      o.attacker.settle(24);
+      for (let t = 0; t <= stage.end; t += 1 / 60) { // from the start, for his cloak hangs behind him
+        stage.show(t);
+        o.attacker.write(1 / 60);
+        if (t < hit) continue;
+        group.updateMatrixWorld(true);
+        const s = t - hit;
+        for (const name of Object.keys(body.q)) {
+          if (name === 'weapon' || name === 'root' || !body.p[name]) continue;
+          v.copy(body.p[name]).applyMatrix4(group.matrixWorld);
+          const why = `${from}-${to} ${name} ${s.toFixed(2)}`;
+          const far = Math.hypot(v.x - at.x, v.z - at.z);
+          if (color === 'w' && s > times.runs && s < times.bursts) expect(far, why).toBeGreaterThan(stage.ground.wall(Math.max(0, v.y) / HIGH) + 0.02);
+          if (color === 'b' && s > times.bursts && s < times.falls) expect(far, why).toBeGreaterThan(COLUMN + 0.2);
+          if (color === 'b' && s < times.shuts[1] - 0.12 && v.y < 0.25) {
+            const [dx, dz] = [v.x - mark.x, v.z - mark.z];
+            expect(rift.away(dx * way.z - dz * way.x, dx * way.x + dz * way.z), why).toBeGreaterThan(0);
+          }
+        }
+      }
+    }
+  });
+
+  it('of the volcano heats his blade for the blow, and it is cold again at the end', () => {
+    const o = pair('b', 'p');
+    const heat = [];
+    o.attacker.body.forge = (k) => heat.push(k);
+    for (const fast of [false, true]) {
+      heat.length = 0;
+      const stage = staged(o, 'd4', 'd5', fast);
+      stage.show(0);
+      expect(heat.at(-1)).toBe(0);
+      stage.show(stage.hit - 0.02);
+      expect(heat.at(-1)).toBeGreaterThan(0.95);
+      stage.show(stage.end);
+      expect(heat.at(-1)).toBe(0);
+    }
+  });
+});
+
+describe('at the edge of the board', () => {
+  const over = [['a2', 'a1'], ['b2', 'a1'], ['g7', 'h8'], ['g4', 'h4'], ['h5', 'h4'], ['d2', 'd1'], ['c8', 'b8']];
+  it('the sheet is the shape of the ground', () => {
+    const p = BOARD.sheet().attributes.position;
+    const steps = new Set();
+    for (let i = 0; i < p.count; i++) {
+      const far = Math.max(Math.abs(p.getX(i)), Math.abs(p.getZ(i)));
+      const [above, below] = [BOARD.ground(far - 0.001, 0), BOARD.ground(far + 0.001, 0)];
+      expect([above, below].map((y) => y.toFixed(3))).toContain(p.getY(i).toFixed(3));
+      steps.add(p.getY(i).toFixed(2));
+    }
+    expect(steps.size).toBe(3);
+  });
+
+  it.each(over)('from %s to %s nothing hangs in the air', (from, to) => {
+    const m = new Matrix4();
+    const at = new Vector3();
+    const size = new Vector3();
+    for (const [color, spell] of [['b', new Fissure()], ['w', new Icicle()]]) {
+      const stage = sceneFor({ ...pair(color, 'p'), from: place(from), at: place(to), to: place(to), clocks, ground: spell });
+      stage.show(0);
+      stage.show(stage.hit);
+      const { times, along } = spell;
+      if (color === 'b') {
+        spell.show(times.falls);
+        let shown = 0;
+        spell.bits.forEach((bit, i) => {
+          spell.slabs.getMatrixAt(i, m);
+          size.setFromMatrixScale(m);
+          if (size.x < 0.01) return;
+          shown++;
+          at.setFromMatrixPosition(m.premultiply(along.matrixWorld));
+          expect(Math.abs(at.y - BOARD.ground(at.x, at.z)), `slab ${i}`).toBeLessThan(0.03);
+          // None lies half over a step.
+          expect(BOARD.toStep(at.x, at.z)).toBeGreaterThan(size.z * 0.45);
+        });
+        expect(shown).toBeGreaterThan(8);
+        for (let s = 0; s < spell.rift.end; s += 0.1) { const p = spell.point(s); expect(p.y).toBe(BOARD.ground(p.x, p.z)); }
+      } else {
+        const s = 0.92; // the great pieces lie, and have not melted yet
+        spell.show(times.bursts + s);
+        let lie = 0;
+        for (let i = 0; i < 30; i++) {
+          const { late, flight } = spell.bits[i];
+          if (s < late + flight + 0.22) continue;
+          lie++;
+          spell.shards.getMatrixAt(i, m);
+          size.setFromMatrixScale(m);
+          at.set(0, 0.5, 0).applyMatrix4(m.premultiply(along.matrixWorld));
+          expect(at.y - BOARD.ground(at.x, at.z), `piece ${i}`).toBeLessThan(size.y * 0.75);
+        }
+        expect(lie).toBeGreaterThan(9);
+        // It goes down to the land, so it stands on something everywhere.
+        spell.near.geometry.computeBoundingBox();
+        expect(spell.near.geometry.boundingBox.min.y).toBeLessThan(-0.6);
+      }
+      spell.dispose();
+    }
+  });
+});
+
+describe('a crowded board', () => {
+  const ways = [...round('d4').map((to) => ['d4', to]), ['g2', 'h1'], ['a5', 'a4']];
+  it.each(COLORS.flatMap((c) => ways.map(([from, to], i) => [c, from, to, i % 4 === 3])))('%s from %s to %s (fast %s): who stands in it sinks away softly and comes back', async (color, from, to, fast) => {
+    const { scene, director, put, run, take, calm } = world;
+    director.setFastMode(fast);
+    const [attacker, victim] = [put('k', color, from), put('q', OTHER[color], to)];
+    const rest = [];
+    for (const f of FILES) for (let r = 1; r < 9; r++) if (f + r !== from && f + r !== to) rest.push(put('p', r % 2 ? 'w' : 'b', f + r));
+    const stage = staged(pair(color, 'q'), from, to, fast);
+    const { hit, times } = stage;
+    const inIt = rest.filter(({ object: { position } }) => stage.touches(position) || stage.crosses(position));
+    // Whatever reaches into a square is known to touch it.
+    for (const p of rest) {
+      const { x, z } = p.object.position;
+      const [dx, dz] = [x - stage.mark.x, z - stage.mark.z];
+      const inside = color === 'w' ? Math.hypot(x - stage.at.x, z - stage.at.z) < WIDE + 0.25
+        : riftOf(stage.mark.distanceTo(stage.at)).away(dx * stage.way.z - dz * stage.way.x, dx * stage.way.x + dz * stage.way.z) < 0.25;
+      if (inside) expect(inIt.includes(p), p.square).toBe(true);
+    }
+    const was = rest.map(({ object }) => [object.position.toArray(), object.quaternion.toArray()]);
+    const low = new Map(rest.map((p) => [p, 0]));
+    const last = new Map(rest.map((p) => [p, 0]));
+    let quickest = 0;
+    await run(take(attacker, victim), { each: () => {
+      const s = director.moment.t - hit;
+      for (const p of rest) {
+        const { y } = p.object.position;
+        low.set(p, Math.min(low.get(p), y));
+        quickest = Math.max(quickest, Math.abs(y - last.get(p)));
+        last.set(p, y);
+      }
+      if (s > -0.03 && s < (color === 'w' ? times.bursts + 0.4 * (times.gone - times.bursts) : times.falls)) for (const p of inIt) expect(p.object.position.y, `${p.square} ${s.toFixed(2)}`).toBeLessThan(-0.9);
+      expect(scene.children).toContain(attacker.object);
+    } });
+    expect(quickest).toBeLessThan(fast ? 0.22 : 0.09);
+    expect(quickest).toBeGreaterThan(0);
+    // Far away they stay, unless they stand before the camera.
+    const kept = rest.filter((p) => low.get(p) === 0);
+    expect(kept.length).toBeGreaterThan(rest.length * 0.5);
+    expect(rest.map(({ object }) => [object.position.toArray(), object.quaternion.toArray()])).toEqual(was);
+    scene.remove(attacker.object, victim.object, ...rest.map((p) => p.object));
+    await calm();
   });
 });
 
@@ -241,23 +434,29 @@ describe('a whole capture', () => {
     const { scene, camera, director, put, run, take, calm } = world;
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
-    const seen = (at, tall, what) => {
-      const [foot, top] = [at.clone(), at.clone().setY(tall)].map((v) => v.project(camera));
+    const v = new Vector3();
+    const high = (at, tall, what) => {
+      const [foot, top] = [0, tall].map((y) => { v.copy(at).setY(y).project(camera); return { x: v.x, y: v.y }; });
       for (const p of [foot, top]) expect(Math.max(Math.abs(p.x), Math.abs(p.y)), `${what} at ${director.moment.t.toFixed(2)}`).toBeLessThan(1.0);
       return (top.y - foot.y) / 2;
     };
-    for (const [color, from, type, to] of [['w', 'a1', 'p', 'b2'], ['w', 'd4', 'r', 'd5'], ['b', 'h8', 'n', 'g8'], ['b', 'e4', 'q', 'd3'], ['w', 'h5', 'k', 'g4']]) {
+    for (const [color, from, type, to] of [['w', 'a1', 'p', 'b2'], ['w', 'd4', 'r', 'd5'], ['b', 'h8', 'n', 'g8'], ['b', 'e4', 'q', 'd3'], ['w', 'h5', 'k', 'g4'], ['b', 'g2', 'p', 'h1'], ['w', 'h2', 'q', 'h1']]) {
       const [attacker, victim] = [put('k', color, from), put(type, OTHER[color], to)];
-      let [his, its] = [1, 1];
+      const { stand, times } = staged(pair(color, type), from, to);
+      let [his, peak] = [1, 1];
       await run(take(attacker, victim), { step: 1 / 30, each: (time) => {
         const { t, hit } = director.moment;
-        if (time < 0.8 || t > hit + 1.3) return;
+        const s = t - hit;
+        if (time < 0.8 || s > 1.5) return;
         camera.updateMatrixWorld(true);
-        his = Math.min(his, seen(place(from), 1.3, 'the king'));
-        its = Math.min(its, seen(place(to), color === 'w' && t > hit ? FIT[type].high * 0.9 : 0.9, 'the enemy'));
+        if (s > 0) his = Math.min(his, high(stand, 1.3, 'the king'));
+        const up = color === 'w' ? s > times.runs + times.grows && s < times.bursts : s > times.bursts + 0.15 && s < times.bursts + 0.35;
+        const size = high(place(to), up ? (color === 'w' ? HIGH : TOWER) : 0.9, 'the enemy');
+        if (up) peak = Math.min(peak, size);
       } });
-      expect(his, `${color} ${from}`).toBeGreaterThan(aspect < 0.8 ? 0.17 : 0.28);
-      expect(its, `${type} ${to}`).toBeGreaterThan(aspect < 0.8 ? 0.12 : 0.18);
+      // The whole of it is in the picture and fills most of it, and he can still be seen beside it.
+      expect(peak, `${type} ${to}`).toBeGreaterThan(aspect < 0.8 ? 0.35 : 0.55);
+      expect(his, `${color} ${from}`).toBeGreaterThan(aspect < 0.8 ? 0.09 : 0.14);
       scene.remove(attacker.object, victim.object);
       await calm();
     }
@@ -293,6 +492,7 @@ describe('cost and comfort', () => {
       await calm();
     }
     expect(shaken[1]).toBeLessThan(shaken[0] * 0.5);
+    vi.unstubAllGlobals();
   });
 
   it('Low has fewer particles and no extra light', async () => {
@@ -303,17 +503,18 @@ describe('cost and comfort', () => {
       const counts = [];
       for (const level of [LEVELS[2], low]) {
         director.setQuality(level);
-        let [bright, drawn] = [0, 0];
+  let [bright, drawn, bits] = [0, 0, 0];
         const [attacker, victim] = [put('k', color, 'c5'), put('n', OTHER[color], 'c4')];
         await run(take(attacker, victim), { step: 1 / 30, each: () => {
           bright = Math.max(bright, ...lights.map((l) => l.intensity));
-          for (const g of grounds(scene).filter((s) => s.position.y > -1 && s.visible)) g.traverseVisible((o) => { if (o.isPoints) drawn = Math.max(drawn, o.geometry.drawRange.count); });
+          for (const g of grounds(scene).filter((s) => s.position.y > -1 && s.visible)) g.traverseVisible((o) => { if (o.isPoints) drawn = Math.max(drawn, o.geometry.drawRange.count); if (o.isInstancedMesh) bits = Math.max(bits, o.count); });
         } });
-        counts.push([bright, drawn]);
+        counts.push([bright, drawn, bits]);
         scene.remove(attacker.object, victim.object);
         await calm();
       }
       expect(counts[1][1]).toBeLessThan(counts[0][1] * 0.7);
+      expect(counts[1][2]).toBeLessThan(counts[0][2]);
       expect(counts[1][0]).toBe(0);
       expect(counts[0][0]).toBeGreaterThan(0);
     }
@@ -325,7 +526,11 @@ describe('cost and comfort', () => {
     const groups = grounds(scene);
     expect(groups).toHaveLength(2);
     for (const g of groups) { expect(g.visible).toBe(true); expect(g.position.y).toBeLessThan(-20); }
-    for (let i = 0; i < 4; i++) director.update(1 / 60);
+    // Low draws shadows only every third frame, and theirs has to be among the first ones.
+    for (let i = 0; i < 6; i++) {
+      director.update(1 / 60);
+      if (i === 3) expect(groups.find((g) => g.name === 'fissure').visible).toBe(true);
+    }
     for (const g of groups) expect(g.visible).toBe(false);
     const parts = () => { const found = new Set(); for (const g of groups) g.traverse((o) => { if (o.geometry) { found.add(o.geometry); found.add(o.material); } }); return found; };
     const before = parts();

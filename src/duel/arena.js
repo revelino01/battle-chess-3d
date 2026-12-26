@@ -8,6 +8,8 @@ const FOG = 0x0b0d14;
 // The far land and the mist share these, so the ground melts into the horizon.
 const HAZE = `vec3 haze(float x) { return mix(vec3(0.045, 0.10, 0.20), vec3(0.26, 0.062, 0.020), smoothstep(-0.45, 0.75, x)); }`;
 export const RADIUS = 3.9;
+/** The floor and its step: how far out each goes, and how high it is; then the land. */
+export const DAIS = [[RADIUS + 0.06, 0], [RADIUS + 0.61, -0.27], [11, -0.58]];
 
 /**
  * Stone whose colour, cracks, frost and lava depend on where it is in the arena. axis 'x': cold on

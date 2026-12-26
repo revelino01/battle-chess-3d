@@ -121,8 +121,8 @@ far away the victim is, and fits the blow to it, so a pawn's thrust lands on the
 | rook | the dragon drops its tower | 4.8 to 5.2 |
 | queen of ice | one arrow from a longbow, after a long still draw; the victim freezes and breaks | 4.4 to 5.8 |
 | queen of the volcano | six burning bolts in one sweeping half-turn; the victim burns to ash | 4.2 to 5.9 |
-| king of ice | a rising cut from the floor; an icicle shoots up round the victim, cracks and bursts | 4.6 to 4.7 |
-| king of the volcano | his sword splits the board; lava bursts out under the victim and swallows it | 4.8 to 4.9 |
+| king of ice | a rising cut from the floor; a colossal icicle shoots up round the victim, stands silent, cracks and comes down | 5.2 |
+| king of the volcano | his glowing sword tears a rift across the board; a tower of lava swallows the victim | 5.2 |
 
 Fast mode plays all of them in 1.8 seconds, those of bishops, queens and kings in about 2, and moves in 0.5. Ordinary moves take 0.6 to 1.3.
 Pieces that stand in the way of the fight or the camera sink into the board and come back up.
@@ -178,19 +178,33 @@ Pieces that stand in the way of the fight or the camera sink into the board and 
 
 | Step, seconds after the sword meets the ground | Volcano, `SPLIT` | Ice, `SPIRE` |
 |---|---|---|
-| the crack or the frost reaches the victim | 0.34 | 0.10 |
-| the ground opens, or the icicle stands | 0.62 | 0.23 |
-| lava bursts out, or the ice begins to crack | 0.76 | 1.02 |
-| the victim is gone | sinks until 1.4 | bursts with the ice at 1.50 |
-| nothing is left | closed at 1.98, cold at 2.55 | 2.55 |
+| the rift has run to its end, or the frost reaches the victim | 0.42 | 0.10 |
+| the ground stands open, or the icicle stands | 0.66 | 0.30 |
+| lava bursts out, or the ice begins to crack | 0.82 | 1.06 |
+| the lava falls back, or the ice bursts | 1.62 | 1.62 |
+| nothing is left | closed at 2.34, cold at 2.95 | 3.05 |
 
-- A king takes only neighbours. He steps back a little, and the sword lands between the two; it never touches the
-  victim or a neighbour.
-- Weight: a slow wind-up, a fast blow, a hit-stop (an entry of `slow` with a very small `ease`), shaking, and
-  `Pawn.gust`, which throws the cloth back. `tremble` tips the neighbours a little; they return exactly.
-- The board itself is never changed. The crack is a flat sheet whose shader looks down into a trench that is not
-  there; the broken slabs are one instanced mesh in the colours of the squares.
-- `FIT` in `icicle.js` says how wide and high the ice has to be for each piece, so that it stands inside.
+| Size, in squares | Volcano | Ice |
+|---|---|---|
+| on the ground | a rift 4.6 to 5 long (`BEYOND` 3.7 past the victim), about 1.2 wide there (`MOUTH`), six side cracks | 2.3 wide at the foot (`WIDE`), spikes out to 1.62 (`REACH`) |
+| height | 3.6, or 2.6 kings (`TOWER`) | 4.7, or 3.3 kings (`HIGH`) |
+
+- A king takes only neighbours. He steps back until he stands 1.6 (volcano) or 1.8 squares (ice) from the victim, and
+  the sword lands between the two. He is never inside the ice, the lava or the rift; there are no spikes on his side.
+- Who stands in the way: `touches(piece)` says whether somebody would stand in the effect. They sink away just before
+  the blow and come back when the ground is whole (`clearing`), in the same way as those who hide the fight from the
+  camera (`crosses`, and `FightCamera`), who stay away for all of it. Everybody else stays, and `tremble` tips them a little.
+- `src/pieces/drape.js` is a thin sheet in the shape of the squares, the frame, its foot and the land. The rift and the
+  frost are drawn on it, so at an edge they run down the side and on over the ground. Slabs never lie over a step.
+  `pieces.html` has a round one (`dais`).
+- The board itself is never changed. The shader of the rift looks down into a trench that is not there; slabs and
+  rocks are one instanced mesh in the colours of the squares.
+- The camera: `tilt()` moves it down to look up at the peak and back up again, `reach` keeps it away from the great
+  crystals on the land. The spots include the whole height, so it fits every screen.
+- Weight: a slow wind-up, a fast blow, a hit-stop (an entry of `slow` with a very small `ease`), short strong shaking,
+  dust or frost that rolls outwards, `light(t)` on the king, and `Pawn.gust`, which throws the cloth back.
+- `pawn.forge(k)` heats the volcano king's blade while he raises it; the edges are brightest, so it can be read against the dark.
+- Reduced motion: a quarter of the shaking and about a third of the light (`calm`). Low: no light, fewer rocks, shards and particles.
 - Same interface as the meteor: `start`, `show(t)`, `stop`, `warm`, `resize`, `dispose`, `particles`.
 
 On the board all pieces of one kind share one skeleton in one of a few rhythms (`crowd.js`). Whoever moves
